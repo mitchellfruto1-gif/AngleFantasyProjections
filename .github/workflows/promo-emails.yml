@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   # Started by GitHub's schedule or by the website's timer (Cloudflare, input auto)? Then skip when this same email already
-  # went out in the last 14 hours: GitHub's schedule can run hours late, after the timer's run has sent it. Runs you start
+  # went out earlier today (Pacific) or in the last 14 hours: GitHub's schedule can run hours late, after the timer's run has sent it. Runs you start
   # yourself (Run workflow) always send.
   guard:
     runs-on: ubuntu-latest
@@ -49,10 +49,14 @@ jobs:
         run: |
           if [ "$AUTO" != "true" ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           me=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .display_title)
-          since=$(date -u -d '-14 hours' +%FT%TZ)
+          # look back to midnight Pacific or 14 hours, whichever is further back. On Nov 30 GitHub started the morning
+          # schedule 14.5 hours late (about 8 PM Pacific), after the timer's run had already sent the email, and a
+          # 14-hour look-back missed it, so the email went out twice.
+          s14=$(date -u -d '-14 hours' +%s); s0=$(TZ=America/Los_Angeles date -d 'today 00:00' +%s)
+          since=$(date -u -d @$(( s14 < s0 ? s14 : s0 )) +%FT%TZ)
           n=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WF/runs" -f created=">=$since" -f per_page=50 \
             --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER and .display_title == \"$me\" and (.conclusion == \"success\" or .status == \"in_progress\"))] | length")
-          echo "Earlier runs in the last 14 hours titled '$me': $n"
+          echo "Earlier runs since $since titled '$me': $n"
           if [ "${n:-0}" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
 
   promo:
