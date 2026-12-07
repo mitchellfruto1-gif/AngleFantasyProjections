@@ -6,14 +6,14 @@ run-name: "Promo ranks: ${{ inputs.cards || 'today' }}"
 # data job), ranked the same way as the site's Real view. One theme per weekday so the feed stays varied:
 #   Mon  Risers & fallers, 9-cat and points (real rank now vs the end of last week)
 #   Tue  Rookie check-in (real 9-cat rank, real points rank, per-game stats)
-#   Wed  Injury report (the biggest names who are out, with return dates; no ranks)
+#   Wed  Angle Market sector report (who's hot, who's not; replaced the injury report card 2026-12-06)
 #   Thu  Category leaders (per-game leaders in all 9 categories)
 #   Fri  Fantasy playoff schedules (best and toughest, from the Schedule tab)
-#   Sat  Dynasty risers and fallers (November vs July)
-#   Sun  Next week's schedule (games per team, low-volume nights; from the Schedule tab) + Angle Market sector report
+#   Sat  nothing (the dynasty risers and fallers card was dropped 2026-12-06)
+#   Sun  Next week's schedule (games per team, low-volume nights; from the Schedule tab)
 # No preseason numbers in any card (they're outdated), so the old Preseason vs. reality card was retired (2026-11-11).
 # Run it by hand to pick the cards (comma list: rookies, movers-cat, movers-pts, leaders, sched-week,
-# sched-playoffs, injuries, dynasty-movers, sectors; empty = today's).
+# sched-playoffs, sectors; empty = today's). The injury report and dynasty movers cards were dropped 2026-12-06.
 # Nothing is posted to X: everything arrives by email for review. The recipient, Gmail login and access code are
 # repository secrets, so none of them appear in this public file or its logs.
 on:
@@ -83,21 +83,23 @@ jobs:
             case "$(TZ=America/Los_Angeles date +%u)" in
               1) cards="movers-cat,movers-pts" ;;
               2) cards="rookies" ;;
-              3) cards="injuries" ;;
+              3) cards="sectors" ;;
               4) cards="leaders" ;;
               5) cards="sched-playoffs" ;;
-              6) cards="dynasty-movers" ;;
-              7) cards="sched-week,sectors" ;;
+              6) cards="none" ;;   # Saturday: no card (dynasty risers & fallers dropped 2026-12-06)
+              7) cards="sched-week" ;;
             esac
           fi
           echo "cards=$cards" >> "$GITHUB_OUTPUT"
 
       - name: Serve the site locally
+        if: steps.pick.outputs.cards != 'none'
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
           sleep 2
 
       - name: Make the promo images
+        if: steps.pick.outputs.cards != 'none'
         id: shots
         shell: pwsh
         env:

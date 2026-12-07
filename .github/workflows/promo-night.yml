@@ -1,9 +1,9 @@
 name: Night promo
 
-# Emails the night's top 10 performers (9-cat and points) as soon as the night's last game is final, so they can be
+# Emails the night's cards (Player of the Night, top 10 9-cat and points, Rookie of the Night) as soon as the night's last game is final, so they can be
 # posted the same night. Checks ESPN's scoreboard every 15 minutes through the evening; once every game is over it
-# renders both cards from ESPN's box scores and emails them. Sent once per night: a cache entry named for the game date
-# marks it done (no commits). If no night email went out, the morning Promo emails workflow includes the top 10s instead.
+# renders the cards from ESPN's box scores and emails them. Sent once per night: a cache entry named for the game date
+# marks it done (no commits). If no night email went out, the morning Promo emails workflow includes those cards instead.
 # Nothing is posted to X: everything arrives by email for review. The recipient, Gmail login and access code are
 # repository secrets, so none of them appear in this public file or its logs.
 on:
