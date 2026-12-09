@@ -51,8 +51,9 @@ async function tabPage(req, env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/fantrax/names") { try { return await fantraxNames(url, ctx); } catch (e) { console.log("fantrax names error", e && e.stack || e); return json({}, 502); } }
     if ((req.method === "GET" || req.method === "HEAD") && !url.pathname.startsWith("/api/")) {
       const bare = url.pathname.replace(/\/+$/, "");
       if (bare !== url.pathname && TAB_PAGES[bare]) return Response.redirect(SITE + bare + url.search, 301);
@@ -293,6 +294,30 @@ async function status(env) {
 }
 
 /* ---------- helpers ---------- */
+/* ---------- Fantrax prospect names (2026-12-08) ----------
+   Devy leagues roster college, high-school and overseas prospects. Fantrax's public player lists (fxea getPlayerIds, NBA and
+   NCAAB) leave many of them out, so the page would show a bare Fantrax ID. Fantrax's own site API (fxpa) has the names but
+   doesn't answer other websites, so this reads each team's public roster on the page's behalf: read-only, public leagues,
+   no login, nothing stored but Cloudflare's 6-hour cache.
+   GET /api/fantrax/names?leagueId=L&teams=T1,T2 -> { "<fantrax id>": { name: "First Last", team: "UNC" or "", pos: "G" } } */
+async function fantraxNames(url, ctx) {
+  const ok = s => /^[a-z0-9]{4,32}$/i.test(s), lid = url.searchParams.get("leagueId") || "", teams = [...new Set((url.searchParams.get("teams") || "").split(",").filter(Boolean))].sort();
+  if (!ok(lid) || !teams.length || teams.length > 40 || !teams.every(ok)) return json({ error: "bad request" }, 400);
+  const cache = caches.default, key = new Request(`${SITE}/api/fantrax/names?leagueId=${lid}&teams=${teams.join(",")}`);
+  const hit = await cache.match(key); if (hit) return hit;
+  const out = {}, walk = o => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(walk);
+    if (typeof o.scorerId === "string" && typeof o.name === "string" && o.name && !out[o.scorerId]) {
+      const t = String(o.teamShortName || ""); out[o.scorerId] = { name: o.name, team: /^\(?n\/a\)?$/i.test(t) ? "" : t, pos: String(o.posShortNames || "") }; }
+    for (const k in o) walk(o[k]); };
+  await Promise.all(teams.map(async tid => {
+    const r = await fetch(`https://www.fantrax.com/fxpa/req?leagueId=${lid}`, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (compatible; angle-fantasy/1.0)" },
+      body: JSON.stringify({ msgs: [{ method: "getTeamRosterInfo", data: { leagueId: lid, teamId: tid } }] }) });
+    if (r.ok) walk(await r.json().catch(() => null));
+  }));
+  const res = new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" } });
+  if (Object.keys(out).length && ctx) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 function back(url, to, setCookies = []) {
   const h = new Headers({ Location: new URL(to, SITE).href, "Cache-Control": "no-store" });
