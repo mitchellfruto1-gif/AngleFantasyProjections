@@ -43,7 +43,8 @@ jobs:
           try {
             $sb = Invoke-RestMethod "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=$($day -replace '-', '')" -Headers @{ 'User-Agent' = 'Mozilla/5.0 (compatible; angle-fantasy-ranks/1.0)' }
             $ev = @($sb.events)
-            $real = @($ev | Where-Object { $_.season.type -ne 1 })   # no preseason posts
+            # no preseason posts, and not the NBA Cup final or All-Star games (ESPN lists them as regular season; they don't count)
+            $real = @($ev | Where-Object { $_.season.type -ne 1 -and [string]$_.competitions[0].type.abbreviation -notin @('CC', 'ALLSTAR') -and ((@($_.competitions[0].notes) | ForEach-Object { [string]$_.headline }) -join ' ') -notmatch 'Cup Championship|All-Star' })
             $open = @($ev | Where-Object { $_.status.type.state -ne 'post' })
             Write-Host "$day : $($ev.Count) games, $($open.Count) not final, $($real.Count) regular season / playoff"
             $go = $real.Count -gt 0 -and $open.Count -eq 0
