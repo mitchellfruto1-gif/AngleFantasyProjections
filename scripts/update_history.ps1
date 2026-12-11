@@ -35,6 +35,10 @@ if (Test-Path $gamesCsv) { foreach ($r in (Import-Csv $gamesCsv)) { $rows.Add($r
 $fetchFrom = $start
 if ($rows.Count) { $maxDate = ($rows | ForEach-Object { $_.date } | Sort-Object | Select-Object -Last 1); $fetchFrom = [datetime]::ParseExact($maxDate, 'yyyy-MM-dd', $inv).AddDays(-1); if ($fetchFrom -lt $start) { $fetchFrom = $start } }
 $newGames = 0; $failures = @()
+# Games ESPN lists as regular season that count for no stats or fantasy league: the NBA Cup final (competition type CC,
+# note "NBA Cup Championship") and the All-Star games (type ALLSTAR, notes "NBA All-Star - ..."). Checked 2026-12-10 on last season's games.
+function Test-NonCounting($ev) { $c = @($ev.competitions)[0]; $h = (@($c.notes) | ForEach-Object { [string]$_.headline }) -join ' '
+  return ([string]$c.type.abbreviation -in @('CC', 'ALLSTAR')) -or ($h -match 'Cup Championship|All-Star') }
 if ($last -lt $start) { "Regular season starts $SeasonStart; no games to pull yet (preseason games are never counted)." }
 for ($d = $fetchFrom; $d -le $last; $d = $d.AddDays(1)) {
   $ds = $d.ToString('yyyyMMdd', $inv)
@@ -42,7 +46,7 @@ for ($d = $fetchFrom; $d -le $last; $d = $d.AddDays(1)) {
   catch { Write-Warning "scoreboard $ds failed: $($_.Exception.Message)"; $failures += "scoreboard $ds"; continue }
   foreach ($ev in @($sb.events)) {
     if (-not $ev.status.type.completed -or $haveGame.ContainsKey([string]$ev.id)) { continue }
-    if ((@($ev.competitions[0].notes) | ForEach-Object { $_.headline }) -match 'Cup Championship') { continue }   # NBA Cup final: not a counting game
+    if (Test-NonCounting $ev) { continue }   # NBA Cup final / All-Star games: not counting games
     try { $g = Invoke-RestMethod -Headers $headers -Uri "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=$($ev.id)" -TimeoutSec 60 }
     catch { Write-Warning "game $($ev.id) failed: $($_.Exception.Message)"; $failures += "game $($ev.id) on $ds"; continue }
     # final score and home/away for each side (for the Games Log)
@@ -193,7 +197,7 @@ try {
     foreach ($ev in @($ts.events)) {
       if ($sched.ContainsKey([string]$ev.id)) { continue }
       $c = $ev.competitions[0]
-      if ((@($c.notes) | ForEach-Object { $_.headline }) -match 'Cup Championship') { continue }   # the NBA Cup final doesn't count for stats (ESPN lists it as a regular-season game)
+      if (Test-NonCounting $ev) { continue }   # the NBA Cup final doesn't count for stats (ESPN lists it as a regular-season game)
       $hm = ($c.competitors | Where-Object { $_.homeAway -eq 'home' }).team.abbreviation; $aw = ($c.competitors | Where-Object { $_.homeAway -eq 'away' }).team.abbreviation
       if (-not $hm -or -not $aw) { continue }
       $utc = [datetime]::Parse($ev.date, $inv, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)
