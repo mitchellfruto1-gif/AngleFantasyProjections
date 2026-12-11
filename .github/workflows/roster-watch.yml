@@ -2,13 +2,21 @@ name: Roster and injury watch
 
 # Twice a day: 8:30 AM Pacific (15:30 UTC) and 6:30 PM Pacific (01:30 UTC), so morning waivers and
 # pregame injury news are both caught. Compares ESPN rosters and the injury report with the last run,
-# saves data/rosters.json, data/injuries.json (the site's injury badges) and data/changes.json,
-# and opens a GitHub issue listing the changes when there are any (GitHub emails the repo owner).
+# saves data/rosters.json, data/injuries.json (the site's injury badges), data/changes.json and
+# data/trades.json (every team change this season; the site moves traded players and rebalances both
+# teams' projections from it), and opens a GitHub issue listing the changes when there are any
+# (GitHub emails the repo owner). When it sees a trade it also emails the Trade Impact promo card(s):
+# the players in the deal, their new team, and their projections before and after.
 on:
   schedule:
     - cron: '30 15 * * *'
     - cron: '30 1 * * *'
   workflow_dispatch:
+    inputs:
+      trade_date:
+        description: "Email the Trade Impact card(s) for this trade date (YYYY-MM-DD) from data/trades.json. Empty = only new trades."
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -21,11 +29,12 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - name: Compare ESPN rosters and injury report with the last run
+        id: watch
         shell: pwsh
         run: ./scripts/roster_watch.ps1 -Report "$env:RUNNER_TEMP/report.md"
 
@@ -34,6 +43,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
           git add data/rosters.json data/injuries.json data/changes.json
+          if [ -f data/trades.json ]; then git add data/trades.json; fi
           if git diff --cached --quiet; then
             echo "No changes."
           else
@@ -51,3 +61,42 @@ jobs:
           else
             echo "Nothing changed since the last check."
           fi
+
+      # ---- Trade Impact promo: only when this run saw a trade (or a date was given by hand) ----
+      - name: Which trade date?
+        id: trade
+        run: |
+          d="${{ inputs.trade_date }}"
+          if [ -z "$d" ]; then d="${{ steps.watch.outputs.trade_date }}"; fi
+          echo "date=$d" >> "$GITHUB_OUTPUT"
+          if [ -n "$d" ]; then echo "Trade Impact card for $d"; else echo "No new trade."; fi
+
+      - name: Serve the site locally
+        if: steps.trade.outputs.date != ''
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+
+      - name: Make the Trade Impact images
+        id: shots
+        if: steps.trade.outputs.date != ''
+        shell: pwsh
+        env:
+          ANGLE_CODE: ${{ secrets.ANGLE_CODE }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: ./scripts/promo_shots.ps1 -Mode trade -Trade "${{ steps.trade.outputs.date }}" -Site "$env:SITE_URL"
+
+      - name: Email them
+        if: steps.shots.outputs.send == 'true'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          from: Angle promo bot <${{ secrets.MAIL_USERNAME }}>
+          to: ${{ secrets.MAIL_TO }}
+          subject: ${{ steps.shots.outputs.subject }}
+          html_body: file://promo-out/email.html
+          attachments: promo-out/*.png
