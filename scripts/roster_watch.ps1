@@ -107,6 +107,15 @@ $stamp = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
 if ($rosterOk) { $rp = [ordered]@{}; foreach ($id in ($now.Keys | Sort-Object)) { $rp[$id] = $now[$id] }; WriteJson 'rosters.json' ([ordered]@{ updated = $stamp; p = $rp }) }
 else { $failures += "rosters not saved ($($now.Count) players, $($badTeams.Count) teams failed)" }
 if ($injOk) { WriteJson 'injuries.json' ([ordered]@{ updated = $stamp; p = $inj }) }
+# trades: every team change ('moved') is kept all season in data/trades.json; the site uses it to rebalance both teams'
+# projections, and a new one makes the Trade Impact promo (the workflow reads trade_date from GITHUB_OUTPUT)
+$prevT = ReadJson 'trades.json'; $tm = @(); if ($prevT) { $tm = @($prevT.m) }
+$newT = @($changes | Where-Object { $_.k -eq 'moved' }) | ForEach-Object { $f, $t = $_.x -split ' to '; [ordered]@{ d = $_.d; id = $_.id; n = $_.n; from = $f; to = $t } } | Where-Object { $id = $_.id; $d = $_.d; -not ($tm | Where-Object { $_.id -eq $id -and $_.d -eq $d }) }
+$seasonCut = [TimeZoneInfo]::ConvertTimeFromUtc([datetime]::UtcNow, $tz).AddDays(-300).ToString('yyyy-MM-dd', $inv)
+$tm = @(@($tm) + @($newT) | Where-Object { $_ -and $_.d -ge $seasonCut })
+if (@($newT).Count -or -not $prevT) { WriteJson 'trades.json' ([ordered]@{ updated = $stamp; m = @($tm) }) }
+if (@($newT).Count) { "trades: $(@($newT).Count) new ($((@($newT) | ForEach-Object { "$($_.n) $($_.from)->$($_.to)" }) -join ', '))"
+  if ($env:GITHUB_OUTPUT) { "trade_date=$today" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT } }
 $old = @(); $prevC = ReadJson 'changes.json'; if ($prevC) { $old = @($prevC.c) }
 $cut = [TimeZoneInfo]::ConvertTimeFromUtc([datetime]::UtcNow, $tz).AddDays(-$KeepDays).ToString('yyyy-MM-dd', $inv)
 # the same change seen twice in one day (morning and evening runs) is kept once
@@ -117,7 +126,7 @@ WriteJson 'changes.json' ([ordered]@{ updated = $stamp; c = @($all) })
 "rosters: $($now.Count) players ($(if ($rosterOk) { 'saved' } else { 'NOT saved' })); injury report: $($inj.Count) players; changes: $($changes.Count)"
 if ($changes.Count) {
   $LAB = [ordered]@{ waived = 'Waived / released'; signed = 'Signed'; moved = 'Changed teams'; out = 'Ruled out'; dtd = 'Day-to-day (rotation players)'; back = 'Back from injury' }
-  $md = @("Changes since the last check (ESPN rosters and injury report), $today.", "", "Rerun the projections if any of these players are on the board.", "")
+  $md = @("Changes since the last check (ESPN rosters and injury report), $today.", "", "Team changes are applied on the site automatically (new team, and both teams' minutes and shots rebalanced). Signings and role changes may still need a call.", "")
   foreach ($k in $LAB.Keys) {
     $grp = @($changes | Where-Object { $_.k -eq $k }); if (-not $grp.Count) { continue }
     $md += "### $($LAB[$k]) ($($grp.Count))"; $md += ""; $md += "| Player | Team | Detail |"; $md += "|---|---|---|"
