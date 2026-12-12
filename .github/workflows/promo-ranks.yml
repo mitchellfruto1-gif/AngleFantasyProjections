@@ -61,9 +61,17 @@ jobs:
           # 14-hour look-back missed it, so the email went out twice.
           s14=$(date -u -d '-14 hours' +%s); s0=$(TZ=America/Los_Angeles date -d 'today 00:00' +%s)
           since=$(date -u -d @$(( s14 < s0 ? s14 : s0 )) +%FT%TZ)
-          n=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WF/runs" -f created=">=$since" -f per_page=50 \
-            --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER and .display_title == \"$me\" and (.conclusion == \"success\" or .status == \"in_progress\"))] | length")
-          echo "Earlier runs since $since titled '$me': $n"
+          # an earlier run counts only if it really sent (its ranks job succeeded) or is still going. 2026-12-12 fix: a run that
+          # skipped also ends "success", so one skip made every later run skip too, and no cards went out from Dec 8 to Dec 12.
+          n=0
+          for row in $(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WF/runs" -f created=">=$since" -f per_page=50 \
+            --jq ".workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER and .display_title == \"$me\" and (.conclusion == \"success\" or .status != \"completed\")) | \"\(.id):\(.status)\""); do
+            id=${row%%:*}; st=${row#*:}
+            if [ "$st" != "completed" ]; then n=$((n+1)); continue; fi
+            sent=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "ranks" and .conclusion == "success")] | length')
+            if [ "${sent:-0}" -gt 0 ]; then n=$((n+1)); fi
+          done
+          echo "Earlier runs since $since titled '$me' that sent or are still running: $n"
           if [ "${n:-0}" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
 
   ranks:
