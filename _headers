@@ -1,0 +1,11 @@
+# Browser caching rules. Cloudflare reads this file when it publishes the site (it isn't served as a page).
+# The files below never change under the same address, so browsers keep them for a year without checking back.
+#   fonts/  If a font file ever has to change, give it a new name (and update work/template.html):
+#           a changed file under the same name would keep showing the old copy for a year.
+#   hs.bin  The page asks for hs.bin?v=<fingerprint>. Each new hs.bin comes with a new fingerprint (work/build.ps1),
+#           so browsers fetch it fresh. Always upload hs.bin and index.html together.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/hs.bin
+  Cache-Control: public, max-age=31536000, immutable
