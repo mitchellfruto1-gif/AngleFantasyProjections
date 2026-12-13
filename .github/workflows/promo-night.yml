@@ -8,8 +8,8 @@ name: Night promo
 # repository secrets, so none of them appear in this public file or its logs.
 on:
   schedule:
-    - cron: "*/15 22,23 * * *"   # 5:00-11:59 PM Eastern (standard time)
-    - cron: "*/15 0-8 * * *"     # 7 PM-3:59 AM Eastern: covers late West Coast games and overtime
+    - cron: "*/15 22,23 * * *"   # 5:00-6:59 PM Eastern standard time (6:00-7:59 PM daylight time)
+    - cron: "*/15 0-8 * * *"     # 7:00 PM-3:59 AM Eastern standard time (8:00 PM-4:59 AM daylight time): covers late West Coast games and overtime
   workflow_dispatch:
     inputs:
       date:
