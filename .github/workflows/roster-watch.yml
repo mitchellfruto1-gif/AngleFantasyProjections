@@ -1,6 +1,7 @@
 name: Roster and injury watch
 
-# Twice a day: 8:30 AM Pacific (15:30 UTC) and 6:30 PM Pacific (01:30 UTC), so morning waivers and
+# Twice a day: 15:30 UTC (7:30 AM Pacific standard time, 8:30 AM daylight time) and 01:30 UTC (5:30 PM Pacific
+# standard time, 6:30 PM daylight time), so morning waivers and
 # pregame injury news are both caught. Compares ESPN rosters and the injury report with the last run,
 # saves data/rosters.json, data/injuries.json (the site's injury badges), data/changes.json and
 # data/trades.json (every team change this season; the site moves traded players and rebalances both
@@ -9,8 +10,8 @@ name: Roster and injury watch
 # the players in the deal, their new team, and their projections before and after.
 on:
   schedule:
-    - cron: '30 15 * * *'
-    - cron: '30 1 * * *'
+    - cron: '30 15 * * *'   # 7:30 AM Pacific standard time (8:30 AM daylight time)
+    - cron: '30 1 * * *'    # 5:30 PM Pacific standard time (6:30 PM daylight time)
   workflow_dispatch:
     inputs:
       trade_date:

@@ -13,8 +13,8 @@ run-name: "Promo emails: ${{ inputs.mode || (github.event.schedule == '45 13 * *
 # secrets, so none of them appear in this public file or its logs.
 on:
   schedule:
-    - cron: "30 13 * * *"   # every day, about 6:30 AM Pacific
-    - cron: "45 13 * * 1"   # Mondays, about 6:45 AM Pacific
+    - cron: "30 13 * * *"   # every day: 5:30 AM Pacific standard time (6:30 AM daylight time)
+    - cron: "45 13 * * 1"   # Mondays: 5:45 AM Pacific standard time (6:45 AM daylight time)
   workflow_dispatch:
     inputs:
       mode:
@@ -32,11 +32,19 @@ permissions:
   actions: read     # the guard job looks for an earlier run today
 
 jobs:
-  # Started by GitHub's schedule or by the website's timer (Cloudflare, input auto)? Then skip when this same email already
-  # went out earlier today (Pacific) or in the last 14 hours: GitHub's schedule can run hours late, after the timer's run has sent it. Runs you start
-  # yourself (Run workflow) always send.
+  # Started by GitHub's schedule or by the website's timer (Cloudflare, input auto)? Then:
+  #   - a scheduled run that GitHub starts more than 6 hours after its cron time quits without sending, so a very late
+  #     run can't send stale content or block the next day's run;
+  #   - skip when an earlier run already sent this same email for today's Pacific date. An earlier run counts only
+  #     if its "Email them" step ran and succeeded (a successful job is not enough: a run that skipped, or had
+  #     nothing to send, also ends "success").
+  # Runs you start yourself (Run workflow, auto off) always send.
+  # 2026-12-13 fix: GitHub started Saturday's scheduled runs about 15 hours late (around 9:30 PM Pacific on Dec 12).
+  # Sunday's on-time runs found them inside the old 14-hour look-back and skipped, and the late Saturday ranks run had
+  # sent nothing (Saturday has no card) but still counted, because its job ended "success". Both morning emails were lost.
   guard:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       skip: ${{ steps.dup.outputs.skip }}
     steps:
@@ -45,27 +53,58 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           AUTO: ${{ github.event_name == 'schedule' || inputs.auto == true }}
+          SCHED: ${{ github.event.schedule }}
           WF: promo-emails.yml
+          JOB: promo
         run: |
-          if [ "$AUTO" != "true" ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          me=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .display_title)
-          # look back to midnight Pacific or 14 hours, whichever is further back. On Nov 30 GitHub started the morning
-          # schedule 14.5 hours late (about 8 PM Pacific), after the timer's run had already sent the email, and a
-          # 14-hour look-back missed it, so the email went out twice.
-          s14=$(date -u -d '-14 hours' +%s); s0=$(TZ=America/Los_Angeles date -d 'today 00:00' +%s)
-          since=$(date -u -d @$(( s14 < s0 ? s14 : s0 )) +%FT%TZ)
-          # an earlier run counts only if it really sent (its promo job succeeded) or is still going. 2026-12-12 fix: a run that
-          # skipped also ends "success", so one skip made every later run skip too, and no email went out from Dec 8 to Dec 12.
+          out() { echo "skip=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ "$AUTO" != "true" ]; then echo "Started by hand: always sends."; out false; fi
+          api="repos/$GITHUB_REPOSITORY/actions"
+          IFS=$'\t' read -r me created < <(gh api "$api/runs/$GITHUB_RUN_ID" --jq '[.display_title, .created_at] | @tsv')
+          now=$(date -u -d "$created" +%s)
+
+          # 1. Too late? Find the cron time this scheduled run belongs to (the latest matching time at or before it started).
+          if [ -n "$SCHED" ]; then
+            read -r cm ch _ _ cdow <<< "$SCHED"
+            due=""
+            for back in 0 1 2 3 4 5 6 7; do
+              d=$(date -u -d "@$(( now - back * 86400 ))" +%F)
+              t=$(date -u -d "$d $ch:$cm" +%s)
+              if [ "$t" -le "$now" ] && { [ "$cdow" = "*" ] || [ "$(date -u -d "$d" +%u)" = "$cdow" ] || [ "$(date -u -d "$d" +%w)" = "$cdow" ]; }; then due=$t; break; fi
+            done
+            if [ -n "$due" ]; then
+              late=$(( (now - due) / 60 ))
+              echo "Cron '$SCHED' was due $(date -u -d "@$due" +%FT%TZ); GitHub started this run at $created, $late minutes late."
+              if [ "$late" -gt 360 ]; then
+                echo "::warning::GitHub started this scheduled run $late minutes after its cron time (more than 6 hours), so it sends nothing. The next on-time run sends as usual."
+                out true
+              fi
+            fi
+          fi
+
+          # 2. Already sent for today's Pacific date? Only runs started since midnight Pacific count.
+          day=$(TZ=America/Los_Angeles date -d "$created" +%F)
+          since=$(date -u -d "@$(TZ=America/Los_Angeles date -d "$day 00:00" +%s)" +%FT%TZ)
           n=0
-          for row in $(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$WF/runs" -f created=">=$since" -f per_page=50 \
-            --jq ".workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER and .display_title == \"$me\" and (.conclusion == \"success\" or .status != \"completed\")) | \"\(.id):\(.status)\""); do
-            id=${row%%:*}; st=${row#*:}
-            if [ "$st" != "completed" ]; then n=$((n+1)); continue; fi
-            sent=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "promo" and .conclusion == "success")] | length')
+          for id in $(gh api -X GET "$api/workflows/$WF/runs" -f created=">=$since" -f per_page=100 \
+              --jq ".workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER and .display_title == \"$me\") | .id"); do
+            # still going? wait for it to finish (up to 25 minutes) so we know whether it really sent
+            for i in $(seq 1 50); do
+              st=$(gh api "$api/runs/$id" --jq .status)
+              [ "$st" = "completed" ] && break
+              [ "$i" = 1 ] && echo "Earlier run $id is still going; waiting for it to finish."
+              sleep 30
+            done
+            if [ "$st" != "completed" ]; then
+              echo "Earlier run $id still hasn't finished after 25 minutes; counting it as sent so the email can't go out twice."
+              n=$((n+1)); continue
+            fi
+            sent=$(gh api "$api/runs/$id/jobs" --jq "[.jobs[] | select(.name == \"$JOB\") | .steps[]? | select(.name == \"Email them\" and .conclusion == \"success\")] | length")
+            echo "Earlier run $id: Email them step succeeded: $([ "${sent:-0}" -gt 0 ] && echo yes || echo no)"
             if [ "${sent:-0}" -gt 0 ]; then n=$((n+1)); fi
           done
-          echo "Earlier runs since $since titled '$me' that sent or are still running: $n"
-          if [ "${n:-0}" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Earlier runs on $day (Pacific, since $since) titled '$me' that sent the email: $n"
+          if [ "$n" -gt 0 ]; then out true; else out false; fi
 
   promo:
     needs: guard
