@@ -5,8 +5,9 @@ run-name: "Promo emails: ${{ inputs.mode || (github.event.schedule == '45 13 * *
 #   Daily (every morning): Streamers for today (outside our top 100, playing today), the Angle Market's 5 buy lows and 5 sell highs with each player's Market card PNG, and on
 #     Wed (punt impact) / Thu (what didn't change) that day's Monday-changelog post. The night's top 10 performers
 #     (9-cat and points), Player / Rookie of the Night go out the night before from the Night promo workflow; they're added here only if that email didn't go out.
-#   Weekly (Monday morning): saves the encrypted Monday snapshot (data/monday/), then the 4-post ANGLE MONDAY UPDATE
-#     thread with its header / risers / fallers images, plus the top 25 of the week and the Market movers.
+#   Weekly (Monday morning): saves the encrypted Monday snapshot (data/monday/), then the new-rankings post with its header / risers /
+#     fallers images, and last week in review: the two top 25s of the week and the Market movers as one post.
+#   Every X post is short (under 280 characters) and comes with two other versions in different words (2026-12-14).
 #   Snapshot (Run workflow only): saves a snapshot and sends nothing; run it once to start the Monday-to-Monday diff.
 # Nothing is posted to X: everything arrives by email for review.
 # Runs after the 11:00 UTC daily data update. The recipient, Gmail login and access code are repository

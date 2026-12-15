@@ -4,15 +4,15 @@ run-name: "Promo ranks: ${{ inputs.cards || 'today' }}"
 # Emails a ready-to-post "real rank" promo image (or two) every morning, with suggested post text. Every image carries the
 # website name in its footer. The cards use real season-to-date production from history.json (updated by the 11:00 UTC
 # data job), ranked the same way as the site's Real view. One theme per weekday so the feed stays varied:
-#   Mon  Risers & fallers, 9-cat and points (real rank now vs the end of last week)
+#   Mon  nothing (Monday already has the new rankings and last week in review; risers & fallers moved to Saturday 2026-12-14)
 #   Tue  Rookie check-in (real 9-cat rank, real points rank, per-game stats)
 #   Wed  Angle Market sector report (who's hot, who's not; replaced the injury report card 2026-12-06)
 #   Thu  Category leaders (per-game leaders in all 9 categories)
 #   Fri  Fantasy playoff schedules (best and toughest, from the Schedule tab)
-#   Sat  nothing (the dynasty risers and fallers card was dropped 2026-12-06)
+#   Sat  Risers & fallers, 9-cat and points (real rank now vs the end of last week), as ONE post with both images (moved from Monday 2026-12-14)
 #   Sun  Next week's schedule (games per team, low-volume nights; from the Schedule tab)
 # No preseason numbers in any card (they're outdated), so the old Preseason vs. reality card was retired (2026-11-11).
-# Run it by hand to pick the cards (comma list: rookies, movers-cat, movers-pts, leaders, sched-week,
+# Run it by hand to pick the cards (comma list: rookies, movers-cat, movers-pts, movers-post (the one post for both movers cards), leaders, sched-week,
 # sched-playoffs, sectors; empty = today's). The injury report and dynasty movers cards were dropped 2026-12-06.
 # Nothing is posted to X: everything arrives by email for review. The recipient, Gmail login and access code are
 # repository secrets, so none of them appear in this public file or its logs.
@@ -128,12 +128,12 @@ jobs:
         run: |
           if [ -n "$CARDS" ]; then cards="$CARDS"; else
             case "$(TZ=America/Los_Angeles date +%u)" in
-              1) cards="movers-cat,movers-pts" ;;
+              1) cards="none" ;;   # Monday: the new rankings and last week in review go out from Promo emails
               2) cards="rookies" ;;
               3) cards="sectors" ;;
               4) cards="leaders" ;;
               5) cards="sched-playoffs" ;;
-              6) cards="none" ;;   # Saturday: no card (dynasty risers & fallers dropped 2026-12-06)
+              6) cards="movers-cat,movers-pts,movers-post" ;;   # Saturday: real-rank risers & fallers, one post for both cards
               7) cards="sched-week" ;;
             esac
           fi
