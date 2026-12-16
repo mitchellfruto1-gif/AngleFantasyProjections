@@ -8,3 +8,4 @@ node_modules
 promo-out
 worker.js
 vercel.json
+fantrax-proxy
