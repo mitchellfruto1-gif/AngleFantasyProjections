@@ -8,6 +8,9 @@
      ACCESS_CODE            secret   the site's access code, handed only to approved members
      ALLOWLIST              text     Patreon user IDs that always get in (owner, partners, comps), comma separated
      BETA_TESTERS           text     Patreon user IDs that get the beta features (My League) automatically on every device, comma separated; ALLOWLIST ids get them too
+     FANTRAX_PROXY          text     off (or not set) / test / on: send Fantrax league imports through Angle's pass-through server (see "Fantrax pass-through" below)
+     FANTRAX_PROXY_URL      text     the pass-through's address, https://fx.anglefantasybbprojections.com
+     FANTRAX_PROXY_SECRET   secret   the shared secret from the pass-through server (sudo angle-fx-secret there; never in this repo)
    Who gets in: anyone on ALLOWLIST, or an active patron of this campaign entitled to MIN_CENTS or more ($3 All-Access).
    Saved settings: the D1 database bound as DB (wrangler.jsonc) keeps one row per member (their Patreon ID) with the
    settings the page syncs (saved leagues, custom scoring, watchlist, Matchup rosters). /api/patreon/session hands them
@@ -53,6 +56,7 @@ async function tabPage(req, env, url) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/api/fantrax/fx/")) { try { return await fantraxFeed(url, req, env, ctx); } catch (e) { console.log("fantrax feed error", e && e.stack || e); return json({ error: "Fantrax didn't answer" }, 502); } }
     if (url.pathname === "/api/fantrax/names") { try { return await fantraxNames(url, ctx); } catch (e) { console.log("fantrax names error", e && e.stack || e); return json({}, 502); } }
     if ((req.method === "GET" || req.method === "HEAD") && !url.pathname.startsWith("/api/")) {
       const bare = url.pathname.replace(/\/+$/, "");
@@ -290,7 +294,7 @@ async function status(env) {
   // the GitHub token: set, and accepted by GitHub for this repo's workflows (a read-only check; nothing is started)
   let gh = false; if (env.GH_DISPATCH_TOKEN) try { gh = (await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows?per_page=1`, { headers: ghHeaders(env) })).status === 200; } catch (e) {}
   return json({ PATREON_CLIENT_SECRET: !!env.PATREON_CLIENT_SECRET, SESSION_SECRET: !!env.SESSION_SECRET, ACCESS_CODE: !!env.ACCESS_CODE, YAHOO_CLIENT_SECRET: !!env.YAHOO_CLIENT_SECRET,
-    ALLOWLIST_ids: String(env.ALLOWLIST || "").split(/[\s,]+/).filter(Boolean).length, DB: !!env.DB, GH_DISPATCH_TOKEN: !!env.GH_DISPATCH_TOKEN, GH_DISPATCH_TOKEN_works: gh });
+    ...await fxStatus(env), ALLOWLIST_ids: String(env.ALLOWLIST || "").split(/[\s,]+/).filter(Boolean).length, DB: !!env.DB, GH_DISPATCH_TOKEN: !!env.GH_DISPATCH_TOKEN, GH_DISPATCH_TOKEN_works: gh });
 }
 
 /* ---------- helpers ---------- */
@@ -317,6 +321,53 @@ async function fantraxNames(url, ctx) {
   const res = new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" } });
   if (Object.keys(out).length && ctx) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
+}
+
+/* ---------- Fantrax pass-through (2026-12-15) ----------
+   Between Dec 12 and 15 Fantrax's league feed (fxea) started requiring an API key, so imports that called it straight from
+   the browser stopped working. Angle's key only works from the pass-through server's fixed address (3.147.156.205; a
+   Worker has no fixed address), so this route takes the page's Fantrax requests and sends them on to that server
+   (fantrax-proxy/ in this repo), which adds the key and calls Fantrax. The key never reaches the Worker or the browser;
+   the Worker proves itself to the server with the shared secret FANTRAX_PROXY_SECRET.
+   GET /api/fantrax/fx/<call>?<params>  ->  Fantrax's answer for that call, unchanged.
+   The setting FANTRAX_PROXY decides who it's for:
+     off (or not set)  answers 404 {off: true}, and the page calls Fantrax directly, the same as before this change
+     test              only for requests marked X-Angle-Fx: test (the page sends that with ?beta=league,fxproxy in its address)
+     on                for everyone who's logged in with Patreon
+   Only logged-in members can use it, so nobody else can spend Angle's key. The player lists (the same for everyone) are
+   kept in Cloudflare's cache for 6 hours; league data is never cached. */
+const FX_CALLS = new Set(["getPlayerIds", "getLeagueInfo", "getTeamRosters", "getStandings", "getDraftPicks", "getMatchupScores", "getLeagueSeasons"]);
+const FX_PARAMS = { sport: /^(NBA|NCAAB)$/, leagueId: /^[a-z0-9]{4,32}$/i, period: /^\d{1,3}$/, excludePlayerInfo: /^(true|false)$/ };
+const fxMode = env => { const m = String(env.FANTRAX_PROXY || "off").trim().toLowerCase(); return m === "on" || m === "test" ? m : "off"; };
+async function fantraxFeed(url, req, env, ctx) {
+  const mode = fxMode(env), call = url.pathname.slice("/api/fantrax/fx/".length);
+  if (mode === "off" || (mode === "test" && req.headers.get("X-Angle-Fx") !== "test")) return json({ off: true }, 404);
+  if (req.method !== "GET") return json({ error: "GET only" }, 405);
+  if (!env.FANTRAX_PROXY_URL || !env.FANTRAX_PROXY_SECRET) return json({ error: "The Fantrax pass-through isn't set up yet." }, 503);
+  if (!await verify(env, cookies(req)[SESSION])) return json({ error: "Log in with Patreon to load Fantrax leagues." }, 401);
+  const q = [...url.searchParams];
+  if (!FX_CALLS.has(call) || new Set(q.map(([k]) => k)).size !== q.length || !q.every(([k, v]) => FX_PARAMS[k] && FX_PARAMS[k].test(v)))
+    return json({ error: "bad request" }, 400);
+  const qs = new URLSearchParams(q).toString(), shared = call === "getPlayerIds";
+  const key = new Request(`${SITE}/api/fantrax/fx/${call}?${qs}`), cache = caches.default;
+  if (shared) { const hit = await cache.match(key); if (hit) return hit; }
+  const r = await fetch(`${String(env.FANTRAX_PROXY_URL).replace(/\/+$/, "")}/fxea/general/${call}?${qs}`,
+    { headers: { "X-Angle-Secret": env.FANTRAX_PROXY_SECRET, "User-Agent": "angle-site-worker" }, signal: AbortSignal.timeout(30000) });
+  if (r.status === 403 || r.status === 404) console.log("fantrax pass-through refused the Worker:", r.status, "(check FANTRAX_PROXY_URL and FANTRAX_PROXY_SECRET)");
+  const body = await r.arrayBuffer();
+  const res = new Response(body, { status: r.ok ? 200 : 502, headers: { "Content-Type": "application/json", "Cache-Control": shared ? "public, max-age=21600" : "no-store" } });
+  // only keep a player list that really is one (Fantrax answers errors with status 200 and a small {error: ...})
+  if (shared && r.ok && body.byteLength > 20000 && ctx) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+// for /api/patreon/status: the setting, whether the secret is set, and whether the pass-through answers with that secret (never the secret itself)
+async function fxStatus(env) {
+  const out = { FANTRAX_PROXY: fxMode(env), FANTRAX_PROXY_URL: env.FANTRAX_PROXY_URL || "", FANTRAX_PROXY_SECRET: !!env.FANTRAX_PROXY_SECRET, FANTRAX_PROXY_works: false };
+  if (env.FANTRAX_PROXY_URL && env.FANTRAX_PROXY_SECRET) try {
+    const r = await fetch(String(env.FANTRAX_PROXY_URL).replace(/\/+$/, "") + "/health", { headers: { "X-Angle-Secret": env.FANTRAX_PROXY_SECRET }, signal: AbortSignal.timeout(8000) });
+    out.FANTRAX_PROXY_works = r.ok && (await r.json()).key === true;
+  } catch (e) {}
+  return out;
 }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 function back(url, to, setCookies = []) {
