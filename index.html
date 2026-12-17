@@ -4844,6 +4844,10 @@ function weeklyUpdate() {
    Minutes: a mid-season signing rarely walks into his old role, so the starting line is capped at LATE_MAX_MIN minutes
    (per-minute rates kept) until his real games move it; LATE_ROLE sets a player's minutes by hand (the user's role calls). */
 const LATE_MAX_MIN = 20;
+// Streamers card picks by hand (date -> player names): on that day's card whatever their rank or minutes, still playing that day and off the injury report
+const STREAM_PIN = {
+  "2026-12-17": ["Trevon Brazile"],   // user, 2026-12-17: "put Trevon Brazile on the streamer card"
+};
 // signings the user confirmed before ESPN's team rosters list them (ESPN id -> [name, team, position]); safe to delete once the feed has him
 const LATE_SIGN = {
   "4432174": ["Cam Thomas", "UTAH", "G"],   // 2026-11-29: signed with Utah (user); ESPN still had him as a free agent
@@ -7171,17 +7175,23 @@ async function promoCard(kind) {
     // also out: the top 100 by season 9-cat value per game (5+ games). Stars whose projected rank sank with missed games (LeBron, Embiid) aren't on waivers
     const seasonTop = new Set(Object.keys(m.p).map(id => { const g = m.p[id].g; if (g.length < 5) return null; const pgm = {}; FLD.forEach((k, j) => pgm[k] = g.reduce((a, x) => a + x[j + 1], 0) / g.length); return [id, mkVal(pgm, "cat")]; })
       .filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 100).map(o => o[0]));
+    const pins = new Set(STREAM_PIN[day] || []);   // the user's picks for this day (STREAM_PIN): on the card whatever their rank or minutes
     for (const id in m.p) {
-      const x = m.p[id], p = byId.get(id); if (!p || !p.r || p.r <= 100 || seasonTop.has(id)) continue;
+      const x = m.p[id], p = byId.get(id); if (!p) continue; const pin = pins.has(p.n);
+      if (!pin && (!p.r || p.r <= 100 || seasonTop.has(id))) continue;
       // his team today: the roster team (lateAdds() follows ESPN's rosters, so a traded player is on his new team the day of the trade),
       // not the box scores' team, which stays his old one until he plays for the new team (2026-12-17: Aaron Gordon showed as DEN vs ATL)
       const t = (lateAdds.ran && p.t) || x.t || p.t; if (!opp[t]) continue;
       const j = injOf(p); if (j) continue;   // no one on the injury report, day-to-day included (user's call 2026-12-16: an injured streamer costs us credibility)
-      const gs = x.g.filter(g => win.has(g[0])); if (gs.length < 3) continue;
-      const pgm = {}; FLD.forEach((k, jx) => pgm[k] = gs.reduce((a, g) => a + g[jx + 1], 0) / gs.length); if (pgm.min < 18) continue;
+      const gs = x.g.filter(g => win.has(g[0])); if (gs.length < (pin ? 1 : 3)) continue;
+      const pgm = {}; FLD.forEach((k, jx) => pgm[k] = gs.reduce((a, g) => a + g[jx + 1], 0) / gs.length); if (!pin && pgm.min < 18) continue;
       pool.push({ p, t, gp: gs.length, pg: pgm, cat: mkVal(pgm, "cat"), yahoo: fpOf(pgm, "yahoo"), opp: opp[t], left: left(t), dtd: !!j });
     }
-    const top = pool.sort((a, b) => b.cat - a.cat).slice(0, 10); if (top.length < 3) throw new Error("not enough streamers today");
+    pool.sort((a, b) => b.cat - a.cat);
+    // a pinned player who ranks below the cut takes the place of the lowest unpinned one (the light-night card shows 7, the regular one 10)
+    const nShow = games.length <= LIGHT_ALERT ? 7 : 10, pinned = pool.filter(o => pins.has(o.p.n)).slice(0, nShow);
+    const top = [...pinned, ...pool.filter(o => !pins.has(o.p.n)).slice(0, nShow - pinned.length)].sort((a, b) => b.cat - a.cat);
+    if (top.length < 3) throw new Error("not enough streamers today");
     title = "Streamers for Today"; sub = `Outside our top 100 · playing ${fmtDate(day)} · last 14 days`;
     body = `<table class="pc-t pc-pad pc-grow"><thead><tr><th>#</th><th class="pc-pl">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>3PM</th><th>FG%</th><th class="pc-v">FP</th><th class="pc-c">Wk G</th></tr></thead><tbody>
       ${top.map((o, i) => `<tr><td class="pc-rk">${i + 1}</td><td class="pc-pl"><div>${hsImg(o.p, "hs")}<span><b>${esc(o.p.n)}</b><small>${esc(o.t)} ${esc(o.opp)}${o.dtd ? " · DTD" : ""}</small></span></div></td><td>${o.gp}</td>${["min", "pts", "reb", "ast", "stl", "blk", "tpm"].map(k => `<td>${f1(o.pg[k])}</td>`).join("")}<td>${o.pg.fga ? (o.pg.fgm / o.pg.fga * 100).toFixed(1) : "—"}</td><td class="pc-v">${f1(o.yahoo)}</td><td class="pc-c">${o.left}</td></tr>`).join("")}</tbody></table>
