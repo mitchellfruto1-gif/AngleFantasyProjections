@@ -10072,21 +10072,31 @@ function lgDynTeam(D, id) {
       <p class="dyx-why">${x.w ? DYN_WIN[x.w][1] : `Long-term value ${dynOrd(x.dr)} of ${n}.`}</p>
       <div class="dyx-st">${stat("Roster age", x.age != null ? x.age.toFixed(1) : "—", D.am != null ? `league ${D.am.toFixed(1)}${agePl ? ` · ${dynOrd(agePl)} youngest` : ""}` : "")}${stat("Top-50 players", my50, my50 && my50 === most50 ? "most in the league" : `league best ${most50}`)}${x.picks.length ? stat("Draft picks", x.picks.length, `${x.picks.filter(k => k.round === 1).length} first-rounders`) : ""}${best ? stat("Best asset", "#" + best.r, `${esc(best.n)}${best.age != null ? ", " + best.age.toFixed(1) : ""}`) : ""}</div>
       ${picks}</div></aside>`;
-  // roster by age: age across (19 to 36), rank down on a square-root scale so the top of the list has room; labels for the most valuable, without overlaps.
+  // roster by age: age across (19 up to the roster's oldest player, at least 36 and at most 41), rank down on a square-root scale so the top of the list has room;
+  // labels for the most valuable, without overlaps.
   // The plot keeps a strip at its top for the Sell window label: rank #1 sits at t0 + top, which leaves room for the label (baseline t0 + 11) plus the
-  // biggest dot's radius (13), so no dot, however high its rank or close to the 30 line, can cover the label.
-  const W = 460, H = 272, l0 = 34, t0 = 12, w0 = W - l0 - 10, h0 = H - t0 - 28, top = 28, ax = a => l0 + (Math.min(36, Math.max(19, a)) - 19) / 17 * w0, ay = r => t0 + top + Math.sqrt((r - 1) / 299) * (h0 - top);
+  // biggest dot's radius (13), so no dot, however high its rank or close to the 30 line, can cover the label. side and bot keep every dot inside the plot's border.
+  const ageMax = Math.min(41, Math.max(36, Math.ceil(Math.max(0, ...ranked.filter(o => o.age != null).map(o => o.age)))));
+  const W = 460, H = 278, l0 = 34, t0 = 12, w0 = W - l0 - 10, h0 = H - t0 - 28, top = 28, side = 15, bot = 6, ax = a => l0 + side + (Math.min(ageMax, Math.max(19, a)) - 19) / (ageMax - 19) * (w0 - 2 * side), ay = r => t0 + top + Math.sqrt((r - 1) / 299) * (h0 - top - bot);
   const vmax = Math.max(...ranked.map(o => o.v), 1), pts = ranked.filter(o => o.age != null).map(o => ({ o, cx: ax(o.age), cy: ay(o.r), rr: 3 + 10 * Math.sqrt(o.v / vmax) }));
-  const boxes = pts.map(p => [p.cx - p.rr, p.cy - p.rr, p.cx + p.rr, p.cy + p.rr]), labs = [];
+  // dots at nearly the same age and rank get eased apart a little (12 at most from their true spot; the tooltip keeps the exact age and rank), then kept inside the plot
+  pts.forEach(p => { p.x0 = p.cx; p.y0 = p.cy; });
+  for (let it = 0; it < 40; it++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j], dx = b.cx - a.cx, dy = b.cy - a.cy, d = Math.hypot(dx, dy), m = 0.7 * (a.rr + b.rr);
+    if (d < m) { const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0, s = (m - d) / 2; a.cx -= ux * s; a.cy -= uy * s; b.cx += ux * s; b.cy += uy * s;
+      for (const p of [a, b]) { p.cx = p.x0 + Math.max(-12, Math.min(12, p.cx - p.x0)); p.cy = p.y0 + Math.max(-12, Math.min(12, p.cy - p.y0)); } } }
+  pts.forEach(p => { p.cx = Math.min(l0 + w0 - p.rr - 1, Math.max(l0 + p.rr + 1, p.cx)); p.cy = Math.min(t0 + h0 - p.rr - 1, Math.max(t0 + top, p.cy)); });
+  const swx = (ax(30) + l0 + w0) / 2, boxes = [[swx - 48, t0, swx + 48, t0 + 13], ...pts.map(p => [p.cx - p.rr, p.cy - p.rr, p.cx + p.rr, p.cy + p.rr])], labs = [];
   const last = n => n.replace(/ (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").slice(-1)[0], lastN = new Map(); ranked.forEach(o => lastN.set(last(o.n), (lastN.get(last(o.n)) || 0) + 1));
+  // each name goes beside its dot, right or left, then a little higher or lower, then centred above or below it, wherever it covers no dot and no other name
   [...pts].sort((a, b) => b.o.v - a.o.v).slice(0, 7).forEach(p => { const t = lastN.get(last(p.o.n)) > 1 ? p.o.n.replace(/ (Jr\.?|Sr\.?|II|III|IV)$/, "") : last(p.o.n), w = t.length * 5.6 + 2;
-    for (const [lx, an] of [[p.cx + p.rr + 3, "start"], [p.cx - p.rr - 3, "end"]]) { const x0 = an === "start" ? lx : lx - w, b = [x0, p.cy - 8, x0 + w, p.cy + 3];
-      if (b[0] > l0 && b[2] < W - 4 && !boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) { boxes.push(b); labs.push(`<text x="${lx.toFixed(1)}" y="${(p.cy + 3).toFixed(1)}" text-anchor="${an}">${esc(t)}</text>`); break; } } });
+    for (const [lx, an, by] of [...[0, -9, 9].flatMap(oy => [[p.cx + p.rr + 3, "start", p.cy + oy + 3], [p.cx - p.rr - 3, "end", p.cy + oy + 3]]), [p.cx, "middle", p.cy - p.rr - 3], [p.cx, "middle", p.cy + p.rr + 10]]) {
+      const x0 = an === "start" ? lx : an === "end" ? lx - w : lx - w / 2, b = [x0, by - 11, x0 + w, by];
+      if (b[0] > l0 && b[2] < W - 4 && b[1] > t0 && b[3] < t0 + h0 && !boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) { boxes.push(b); labs.push(`<text x="${lx.toFixed(1)}" y="${by.toFixed(1)}" text-anchor="${an}">${esc(t)}</text>`); break; } } });
   const chart = pts.length ? `<details class="dyx-box dyx-fold" data-dk="dyx:age"${dashIsOpen("dyx:age", true) ? " open" : ""}><summary><h4>Roster by age <small>dot size = long-term value · hover or tap a dot</small></h4></summary><figure class="dyx-age">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The roster's ranked players by age and Angle Dynasty Rank">
       <rect class="dym-bg" x="${l0}" y="${t0}" width="${w0}" height="${h0}" rx="6"></rect><rect class="dyx-sw" x="${ax(30).toFixed(1)}" y="${t0}" width="${(l0 + w0 - ax(30)).toFixed(1)}" height="${h0}"></rect>
-      <text class="dyx-swl" x="${((ax(30) + l0 + w0) / 2).toFixed(1)}" y="${t0 + 11}" text-anchor="middle">30+ SELL WINDOW</text>
-      ${[20, 23, 26, 29, 32, 35].map(a => `<text class="dym-l" x="${ax(a).toFixed(1)}" y="${H - 10}" text-anchor="middle">${a}</text>`).join("")}<text class="dym-l" x="${l0 - 4}" y="${ay(1) + 4}" text-anchor="end">#1</text><text class="dym-l" x="${l0 - 4}" y="${ay(50) + 4}" text-anchor="end">#50</text><text class="dym-l" x="${l0 - 4}" y="${ay(150) + 4}" text-anchor="end">#150</text><text class="dym-l" x="${l0 - 4}" y="${ay(300) + 4}" text-anchor="end">#300</text>
+      <text class="dyx-swl" x="${swx.toFixed(1)}" y="${t0 + 11}" text-anchor="middle">30+ SELL WINDOW</text>
+      ${Array.from({ length: Math.floor((ageMax - 20) / 3) + 1 }, (_, i) => 20 + 3 * i).map(a => `<text class="dym-l" x="${ax(a).toFixed(1)}" y="${H - 10}" text-anchor="middle">${a}</text>`).join("")}<text class="dym-l" x="${l0 - 4}" y="${ay(1) + 4}" text-anchor="end">#1</text><text class="dym-l" x="${l0 - 4}" y="${ay(50) + 4}" text-anchor="end">#50</text><text class="dym-l" x="${l0 - 4}" y="${ay(150) + 4}" text-anchor="end">#150</text><text class="dym-l" x="${l0 - 4}" y="${ay(300) + 4}" text-anchor="end">#300</text>
       ${pts.sort((a, b) => b.rr - a.rr).map(p => { const [k, l] = role(p.o), tip = `<b>${esc(p.o.n)}</b><span>${p.o.age.toFixed(1)}${p.o.p.t ? " · " + esc(p.o.p.t) : ""} · <i class="dyx-role ${k}">${l}</i></span><span>Angle Dynasty Rank <b>#${p.o.r}</b></span><span class="dtip-v"><i style="width:${dynBarPct(p.o.r)}%"></i></span><span class="dtip-a">Player card →</span>`;
         return `<g class="dyx-pt" data-n="${esc(p.o.n)}" data-tip="${esc(tip)}" tabindex="0" role="button" aria-label="${esc(p.o.n)}, ${p.o.age.toFixed(1)}, ${l}, Angle Dynasty Rank ${p.o.r}"><circle class="dyx-dot ${k}" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.rr.toFixed(1)}"></circle></g>`; }).join("")}
       <g class="dyx-lab">${labs.join("")}</g></svg></figure></details>` : "";
