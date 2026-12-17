@@ -7158,6 +7158,7 @@ async function promoCard(kind) {
     }
   } else if (kind === "streams") {
     if (!INJ) throw new Error("the injury report didn't load, so no streamers today (we never post without it)");
+    for (let i = 0; i < 160 && !(UPD && lateAdds.ran); i++) await new Promise(r => setTimeout(r, 250));   // traded players on their new team first (see "NBA trades")
     /* Streamers for today (morning email, 2026-12-06): ranked outside our top 100 (usually on waivers in 12-team leagues), playing today,
        not ruled out, 18+ minutes a game and 3+ games over the last 14 days; sorted by 9-cat value per game over those 14 days (not printed) */
     const day = new URLSearchParams(location.search).get("date") || localToday();
@@ -7172,7 +7173,9 @@ async function promoCard(kind) {
       .filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 100).map(o => o[0]));
     for (const id in m.p) {
       const x = m.p[id], p = byId.get(id); if (!p || !p.r || p.r <= 100 || seasonTop.has(id)) continue;
-      const t = x.t || p.t; if (!opp[t]) continue;
+      // his team today: the roster team (lateAdds() follows ESPN's rosters, so a traded player is on his new team the day of the trade),
+      // not the box scores' team, which stays his old one until he plays for the new team (2026-12-17: Aaron Gordon showed as DEN vs ATL)
+      const t = (lateAdds.ran && p.t) || x.t || p.t; if (!opp[t]) continue;
       const j = injOf(p); if (j) continue;   // no one on the injury report, day-to-day included (user's call 2026-12-16: an injured streamer costs us credibility)
       const gs = x.g.filter(g => win.has(g[0])); if (gs.length < 3) continue;
       const pgm = {}; FLD.forEach((k, jx) => pgm[k] = gs.reduce((a, g) => a + g[jx + 1], 0) / gs.length); if (pgm.min < 18) continue;
