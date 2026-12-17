@@ -10075,9 +10075,9 @@ function lgDynTeam(D, id) {
   // roster by age: age across (19 up to the roster's oldest player, at least 36 and at most 41), rank down on a square-root scale so the top of the list has room;
   // labels for the most valuable, without overlaps.
   // The plot keeps a strip at its top for the Sell window label: rank #1 sits at t0 + top, which leaves room for the label (baseline t0 + 11) plus the
-  // biggest dot's radius (13), so no dot, however high its rank or close to the 30 line, can cover the label. side and bot keep every dot inside the plot's border.
+  // biggest dot's radius (13), so no dot, however high its rank or close to the 30 line, can cover the label. sidePad and bot keep every dot inside the plot's border.
   const ageMax = Math.min(41, Math.max(36, Math.ceil(Math.max(0, ...ranked.filter(o => o.age != null).map(o => o.age)))));
-  const W = 460, H = 278, l0 = 34, t0 = 12, w0 = W - l0 - 10, h0 = H - t0 - 28, top = 28, side = 15, bot = 6, ax = a => l0 + side + (Math.min(ageMax, Math.max(19, a)) - 19) / (ageMax - 19) * (w0 - 2 * side), ay = r => t0 + top + Math.sqrt((r - 1) / 299) * (h0 - top - bot);
+  const W = 460, H = 278, l0 = 34, t0 = 12, w0 = W - l0 - 10, h0 = H - t0 - 28, top = 28, sidePad = 15, bot = 6, ax = a => l0 + sidePad + (Math.min(ageMax, Math.max(19, a)) - 19) / (ageMax - 19) * (w0 - 2 * sidePad), ay = r => t0 + top + Math.sqrt((r - 1) / 299) * (h0 - top - bot);
   const vmax = Math.max(...ranked.map(o => o.v), 1), pts = ranked.filter(o => o.age != null).map(o => ({ o, cx: ax(o.age), cy: ay(o.r), rr: 3 + 10 * Math.sqrt(o.v / vmax) }));
   // dots at nearly the same age and rank get eased apart a little (12 at most from their true spot; the tooltip keeps the exact age and rank), then kept inside the plot
   pts.forEach(p => { p.x0 = p.cx; p.y0 = p.cy; });
