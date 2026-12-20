@@ -596,9 +596,13 @@ body.mini-on .tabs-mini { transform: none; visibility: visible; }
   .tabs:not(:has(#tab-lg:not([hidden]))) { display: none; }
   .tabs #tab-lg { min-height: 40px; }
   .tabs-mini [data-t="lg"] { display: none; }
-  /* beta: the My League button stays pinned at the top while scrolling (the tab bar is at the bottom) */
-  div.tabs { position: sticky; top: 0; z-index: 43; background: var(--bg); padding-top: 6px; margin-top: -6px; }
-  body:has(#tab-lg:not([hidden])) { --top-h: 60px; }
+  /* beta: the My League button stays pinned at the top while scrolling (the tab bar is at the bottom).
+     It pins just below the iPhone status bar, not at the very top of the screen: an app added to the Home Screen draws the page
+     under the status bar, and pinned at top: 0 the button sat behind the clock and battery, out of sight (user's screenshot, 2026-12-19).
+     Rows scrolling past still show, blurred, behind the status bar itself, as in any iPhone app.
+     In Safari itself the inset is 0, so nothing changes there. --top-h counts the inset too, so the pinned table headers sit under the button. */
+  div.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 43; background: var(--bg); padding-top: 6px; margin-top: -6px; }
+  body:has(#tab-lg:not([hidden])) { --top-h: calc(60px + env(safe-area-inset-top, 0px)); }
   html body.mini-on .tablebox { max-height: calc(100dvh - 24px - var(--mini-h, 0px) - var(--top-h, 0px)); }
   /* the page and the compare tray make room for the bar */
   body.mini-on { padding-bottom: var(--mini-h, 0px); }
