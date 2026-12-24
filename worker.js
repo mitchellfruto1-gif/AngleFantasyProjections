@@ -32,7 +32,7 @@ const TAB_PAGES = {
   "/matchup": { title: "Fantasy Basketball Matchup Projector · Angle Fantasy Basketball", desc: "Project a head-to-head fantasy basketball week: both rosters, every category or fantasy points, from that week's games and injuries." },
   "/box-scores": { title: "Live Fantasy Basketball Box Scores · Angle Fantasy Basketball", desc: "Live NBA box scores with fantasy points for every player, updated every 30 seconds, plus play-by-play and past nights." },
   "/schedule": { title: "NBA Schedule for Fantasy Basketball 2026-27 · Angle Fantasy Basketball", desc: "Every NBA team's schedule by fantasy week: games in your fantasy playoffs, low-volume nights for streaming, and back-to-backs." },
-  "/my-league": { title: "My League (beta) · Angle Fantasy Basketball", desc: "Your Fantrax, Sleeper, ESPN or Yahoo league with Angle's projections: standings, matchups, trades and team values.", noindex: true }
+  "/my-league": { title: "My League · Angle Fantasy Basketball", desc: "Your Fantrax, Sleeper, ESPN or Yahoo league with Angle's projections: standings, matchups, trades and team values.", noindex: true }
 };
 async function tabPage(req, env, url) {
   const t = TAB_PAGES[url.pathname], home = await env.ASSETS.fetch(new Request(new URL("/", url), req));
