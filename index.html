@@ -1837,9 +1837,9 @@ table.dyx-t { width: 100%; min-width: 0; border-collapse: collapse; font-size: 1
 .dpr-f { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; font-size: 13.5px; } .dpr-f .btn { min-height: 40px; }
 .dpr-note { margin: 8px 2px 0; }
 .dpr-top { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 10px; } .dpr-top .status { flex: 1 1 260px; margin: 0; } .dpr-top .btn { flex: none; min-height: 40px; }
-/* Share the league's Dynasty report (2027-01-01): the buttons, then the picture under them, since a big league's picture scrolls */
-.shr-pic { margin: 12px 0 0; min-height: 200px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .shr-pic img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; } .shr-pic p { margin: 0; padding: 16px; color: var(--muted); font-size: 14px; }
-.shr-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 44px; margin-top: 12px; } .shr-act .btn { flex: 1 1 130px; min-height: 44px; } .shr-act .status { flex: 1 1 100%; margin: 0; } .shr-act .status:empty { display: none; }
+/* Share the league's Dynasty report (2027-01-01): the buttons for the whole set, then each picture with its own */
+.shr-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .shr-act .btn { flex: 1 1 130px; min-height: 44px; } .shr-say { margin: 8px 0 0; } .shr-say:empty { display: none; } .shr-wait { margin: 12px 0 0; padding: 60px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.shr-pic { margin: 16px 0 0; } .shr-pic figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; } .shr-pic figcaption span { display: flex; gap: 6px; flex: none; } .shr-pic .btn { min-height: 36px; padding-inline: 12px; } .shr-pic img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; -webkit-touch-callout: default; }
 @container (max-width: 420px) { .dpr-h, .dpr-t > summary { padding-inline: 10px; } .dpr-t > summary { grid-template-columns: 26px minmax(0, 1fr) auto 12px; column-gap: 7px; } .dpr-r { font-size: 16px; } .dpr-b { padding-inline: 10px; } .dpr-c { grid-template-columns: repeat(5, minmax(0, 1fr)); } .dpr-s { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dpr-s b { font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .dpr-t > summary::after { transition: none; } }
 .dym { margin: 0; background: var(--surface); border: 2px solid #111; border-radius: 10px; padding: 10px 12px; }
@@ -10348,64 +10348,145 @@ function renderLgDynasty(out) {
   lgDynTmWire();
 }
 /* ---------- Share the league's Dynasty report (2027-01-01) ----------
-   Share report on the league view opens the whole league as one picture for the group chat, so leaguemates can read it without
-   a membership. Drawn here in the browser on the Monday images' canvas (monCanvas), nothing is uploaded: every team in Dynasty
-   Power Rank order with its award and what earned it, its window and its two places, then what the windows mean. It's 1080 px
-   wide and grows with the league (30 teams is a bit taller than a phone screen). The sender's own team isn't marked. */
+   Share report on the league view turns the league's report into a short set of pictures for the group chat, so leaguemates can
+   read it without a membership:
+     1. Dynasty Power Rank: every team in order, with its award and what earned it, its window and its two places.
+     2. Window map: today's map, with the windows shaded where they really start and end, and the teams in each one.
+     3. Team by team: each team's projected record, playoff odds, roster age, top dynasty players and place in every category.
+        Six teams a picture at most, so the text stays readable on a phone.
+   Several pictures and not one, because a phone shrinks a very tall picture until it can't be read. They're drawn in the browser
+   on the Monday images' canvas (monCanvas) and nothing is uploaded. The sender's own team isn't marked, and no player's dynasty
+   rank number shows: the ranks are for members. */
 const SHR_WIN = { c: ["#1579B8", "strong now and built to last"], w: ["#C75B00", "strong now, weaker long-term"], r: ["#7D1D98", "better long-term than now"], m: ["#6E5A72", "in between, could go either way"], b: ["#BF0A2D", "low now, building for later"] };
-async function lgSharePng(D, aw) {
-  const title = LG.name.toUpperCase(), all = title + D.teams.map(t => t.name + t.name.toUpperCase()).join(""); await monFonts();
-  try { await Promise.all(["500 12px Barlow", "700 12px Barlow", "800 20px 'Barlow Condensed'"].map(f => document.fonts.load(f, all + "Aa1"))); } catch (e) {}   // the two Barlow weights used here, and the accented letters in team names
-  const n = D.n, rh = Math.max(34, Math.min(48, 48 - (n - 10) * .8)), wins = D.season ? ["c", "w", "r", "m", "b"].filter(w => D.teams.some(x => x.w === w)) : [];
-  const top = 206, leg = wins.length ? 18 + Math.ceil(wins.length / 2) * 19 : 8, K = monCanvas(Math.round(top + n * rh + leg + 8 + 37)), { x, W, C, F } = K;
-  // shrink to min, then cut with an ellipsis (by character, so an emoji in a team name isn't cut in half); sets the font
-  const clip = (t, font, size, maxW, min) => { if (K.fit(t, font, size, maxW, min)) return t; const a = Array.from(t); while (a.length > 1 && x.measureText(a.join("").trimEnd() + "…").width > maxW) a.pop(); return a.join("").trimEnd() + "…"; };
-  const cond = s => `800 ${s}px ${F.cond}`, body = w => s => `${w} ${s}px ${F.body}`;
-  const d = new Date(localToday() + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  K.frame("Angle dynasty report", clip(title, cond, 46, W - 64, 24), `${n}-team dynasty · ${D.K === "s" ? "9-cat salary" : D.P ? "points" : "9-cat"} ranks · ${d}`, "Angle Fantasy Basketball");
-  x.fillStyle = C.ink; x.font = cond(20); x.fillText(D.season ? "DYNASTY POWER RANK" : "TEAM DYNASTY RANK", 32, K.BAND + 27);
-  x.fillStyle = C.muted; x.font = body(500)(13); x.fillText(D.season ? "60% dynasty place, 40% projected place this season" : "Teams in order of long-term value", 32, K.BAND + 45);
-  const big = rh >= 40, nx = 70, rw = D.season ? 136 : 0, nw = W - 32 - nx - (rw ? rw + 12 : 0);
-  D.teams.forEach((t, i) => { const y = top + i * rh, a = aw.get(t.id), y1 = y + rh / 2 - 2, y2 = y + rh / 2 + (big ? 14 : 12);
-    x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(32, y); x.lineTo(W - 32, y); x.stroke();
-    x.fillStyle = C.accent; x.font = cond(big ? 25 : 21); x.textAlign = "center"; x.fillText(t.pr, 45, y + rh / 2 + (big ? 9 : 7.5)); x.textAlign = "left";
-    const nm = clip(t.name.toUpperCase(), cond, big ? 20 : 17, nw, 13); x.fillStyle = C.ink; x.fillText(nm, nx, y1);
-    if (a) { const z = big ? 12.5 : 11.5; let s = z; const wd = q => { x.font = body(700)(q); const b = x.measureText(a.t + " ").width; x.font = body(500)(q); return b + 3 + x.measureText(a.s).width; };
-      while (wd(s) > nw && s > 10) s -= .5;
-      x.font = body(700)(s); x.fillStyle = C.wood; x.fillText(a.t, nx, y2); const b = x.measureText(a.t + " ").width + 3; x.fillStyle = C.muted; x.fillText(clip(a.s, body(500), s, nw - b, s), nx + b, y2); }
-    if (t.w) { x.font = `700 ${big ? 13 : 12}px ${F.cond}`; K.sp(".6px"); const lab = DYN_WIN[t.w][0].toUpperCase(), ph = big ? 18 : 15, pw = 82, px = W - 32 - pw, py = y1 - (big ? 14.5 : 12);
-      K.rr(px, py, pw, ph, 4); x.fillStyle = SHR_WIN[t.w][0]; x.fill(); x.fillStyle = "#FFFFFF"; x.textAlign = "center"; x.fillText(lab, px + pw / 2, py + ph / 2 + (big ? 4.6 : 4.2)); x.textAlign = "left"; K.sp("0px");
-      x.fillStyle = C.muted; x.textAlign = "right"; K.fit(`Dynasty ${dynOrd(t.dr)} · Season ${dynOrd(t.sr)}`, body(500), big ? 12 : 11, rw); x.fillText(`Dynasty ${dynOrd(t.dr)} · Season ${dynOrd(t.sr)}`, W - 32, y2); x.textAlign = "left"; } });
-  const y = top + n * rh; x.strokeStyle = C.line; x.beginPath(); x.moveTo(32, y); x.lineTo(W - 32, y); x.stroke();
-  wins.forEach((w, i) => { const X = 32 + (i % 2) * 242, Y = y + 22 + Math.floor(i / 2) * 19, lab = DYN_WIN[w][0]; x.font = body(700)(12); x.fillStyle = PC_LIGHT ? SHR_WIN[w][0] : C.ink; x.fillText(lab, X, Y); const b = x.measureText(lab + " ").width + 2; x.font = body(500)(12); x.fillStyle = C.muted; x.fillText(SHR_WIN[w][1], X + b, Y); });
-  return K.done();
+const SHR_TOP = 206;   // under the header band and the picture's own heading
+const shrSay = a => a.t === "One-Man Band" ? "One star, then a big drop-off" : a.s;   // the one award whose reason gives away rank numbers
+// drawing helpers over a monCanvas: fonts, text that shrinks and then ends in "…", the window tag, a rule
+function shrKit(K) {
+  const { x, W, C, F } = K, cond = s => `800 ${s}px ${F.cond}`, body = w => s => `${w} ${s}px ${F.body}`;
+  const clip = (t, font, size, maxW, min) => { if (K.fit(t, font, size, maxW, min)) return t; const a = Array.from(t); while (a.length > 1 && x.measureText(a.join("").trimEnd() + "…").width > maxW) a.pop(); return a.join("").trimEnd() + "…"; };   // by character, so an emoji in a team name isn't cut in half
+  const txt = (t, X, Y, font, col, al) => { x.font = font; x.fillStyle = col; x.textAlign = al || "left"; x.fillText(t, X, Y); x.textAlign = "left"; };
+  const rule = Y => { x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(32, Y); x.lineTo(W - 32, Y); x.stroke(); };
+  const tag = (w, right, Y, big) => { const ph = big ? 18 : 15, pw = 82, px = right - pw; K.rr(px, Y, pw, ph, 4); x.fillStyle = SHR_WIN[w][0]; x.fill(); K.sp(".6px"); txt(DYN_WIN[w][0].toUpperCase(), px + pw / 2, Y + ph / 2 + (big ? 4.6 : 4.2), `700 ${big ? 13 : 12}px ${F.cond}`, "#FFFFFF", "center"); K.sp("0px"); };
+  const wrap = (t, maxW) => { const out = []; let ln = ""; t.split(" ").forEach(w => { if (ln && x.measureText(ln + " " + w).width > maxW) { out.push(ln); ln = w; } else ln = ln ? ln + " " + w : w; }); if (ln) out.push(ln); return out; };   // uses the font already set
+  return { cond, body, clip, txt, rule, tag, wrap };
 }
-/* The preview. The picture is ready before any button works, because a phone only opens its share sheet straight from a tap.
-   Share shows where the browser can share a file (phones, some computers); computers also get Copy, to paste into a chat. */
+const shrCanvas = h => { const K = monCanvas(Math.round(h)); return Object.assign(K, shrKit(K)); };
+function shrHead(K, D, title, head, sub) {
+  const d = new Date(localToday() + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  K.frame("Angle dynasty report", K.clip(title, K.cond, 46, K.W - 64, 24), `${D.n}-team dynasty · ${D.K === "s" ? "9-cat salary" : D.P ? "points" : "9-cat"} ranks · ${d}`, "Angle Fantasy Basketball");
+  K.txt(head, 32, K.BAND + 27, K.cond(20), K.C.ink); const s = K.clip(sub, K.body(500), 13, K.W - 64, 11); K.txt(s, 32, K.BAND + 45, K.x.font, K.C.muted);
+}
+// 1. the whole league in order
+function shrRanks(D, aw, title) {
+  const n = D.n, rh = Math.max(34, Math.min(48, 48 - (n - 10) * .8)), wins = D.season ? ["c", "w", "r", "m", "b"].filter(w => D.teams.some(t => t.w === w)) : [], big = rh >= 40;
+  const K = shrCanvas(SHR_TOP + n * rh + (wins.length ? 18 + Math.ceil(wins.length / 2) * 19 : 8) + 8 + 37), { x, W, C, cond, body, clip, txt } = K;
+  shrHead(K, D, title, D.season ? "DYNASTY POWER RANK" : "TEAM DYNASTY RANK", D.season ? "60% dynasty place, 40% projected place this season" : "Teams in order of long-term value");
+  const nx = 70, rw = D.season ? 136 : 0, nw = W - 32 - nx - (rw ? rw + 12 : 0);
+  D.teams.forEach((t, i) => { const y = SHR_TOP + i * rh, a = aw.get(t.id), y1 = y + rh / 2 - 2, y2 = y + rh / 2 + (big ? 14 : 12); K.rule(y);
+    txt(t.pr, 45, y + rh / 2 + (big ? 9 : 7.5), cond(big ? 25 : 21), C.accent, "center");
+    const nm = clip(t.name.toUpperCase(), cond, big ? 20 : 17, nw, 13); txt(nm, nx, y1, x.font, C.ink);
+    if (a) { const why = shrSay(a), wd = q => { x.font = body(700)(q); const b = x.measureText(a.t + " ").width; x.font = body(500)(q); return b + 3 + x.measureText(why).width; }; let s = big ? 12.5 : 11.5; while (wd(s) > nw && s > 10) s -= .5;
+      txt(a.t, nx, y2, body(700)(s), C.wood); const b = x.measureText(a.t + " ").width + 3, r = clip(why, body(500), s, nw - b, s); txt(r, nx + b, y2, x.font, C.muted); }
+    if (t.w) { K.tag(t.w, W - 32, y1 - (big ? 14.5 : 12), big); const p = `Dynasty ${dynOrd(t.dr)} · Season ${dynOrd(t.sr)}`; K.fit(p, body(500), big ? 12 : 11, rw); txt(p, W - 32, y2, x.font, C.muted, "right"); } });
+  const y = SHR_TOP + n * rh; K.rule(y);
+  wins.forEach((w, i) => { const X = 32 + (i % 2) * 242, Y = y + 22 + Math.floor(i / 2) * 19, lab = DYN_WIN[w][0]; txt(lab, X, Y, body(700)(12), PC_LIGHT ? SHR_WIN[w][0] : C.ink); txt(SHR_WIN[w][1], X + x.measureText(lab + " ").width + 2, Y, body(500)(12), C.muted); });
+  return K;
+}
+// 2. the window map. Two teams never share a place on either axis, so the dots (numbered by Dynasty Power Rank) can't cover each other
+function shrMap(D, title) {
+  const n = D.n, k = Math.max(1, Math.round(n * .3)), G = ["c", "w", "r", "m", "b"].map(w => [w, D.teams.filter(t => t.w === w)]).filter(g => g[1].length), T = D.teams.filter(t => t.w);
+  // the list under the map wraps, so it's measured first to know how tall the picture is
+  const M = shrCanvas(700), flow = []; let ly = 0;
+  G.forEach(([w, ts]) => { let X = 126; const y0 = ly; ts.forEach(t => { const num = String(t.pr) + " "; M.x.font = M.body(700)(12.5); const nwd = M.x.measureText(num).width + 1, nm = M.clip(t.name, M.body(500), 12.5, 340, 12.5), w1 = nwd + M.x.measureText(nm).width; if (X > 126 && X + w1 > 508) { X = 126; ly += 18; } flow.push([X, ly, num, nwd, nm, w]); X += w1 + 14; }); flow.push([w, y0]); ly += 27; });
+  const px = 50, pw = 458, ph = n > 16 ? 470 : 420, py = SHR_TOP, K = shrCanvas(py + ph + 42 + ly + 4 + 37), { x, C, W, F, body, txt } = K, L = PC_LIGHT;
+  shrHead(K, D, title, "WINDOW MAP", "Higher is better long-term, right is better this season. Number = Power Rank");
+  const in_ = n > 16 ? 15 : 24, X = r => px + in_ + (n - r) / Math.max(n - 1, 1) * (pw - 2 * in_), Y = r => py + in_ + (r - 1) / Math.max(n - 1, 1) * (ph - 2 * in_);
+  // the windows, shaded by the same rule that gives a team its window (top 30% and bottom 30% on each side)
+  const xl = (X(n - k + 1) + X(n - k)) / 2, xr = (X(k) + X(k + 1)) / 2, yt = (Y(k) + Y(k + 1)) / 2, yb = (Y(n - k) + Y(n - k + 1)) / 2, R = px + pw, B = py + ph;
+  x.save(); K.rr(px, py, pw, ph, 10); x.clip(); const fill = (w, a, b, c, d) => { x.globalAlpha = L ? .13 : .3; x.fillStyle = SHR_WIN[w][0]; x.fillRect(a, b, c - a, d - b); x.globalAlpha = 1; };
+  fill("c", xr, py, R, yb); fill("w", xr, yb, R, B); fill("r", px, py, xr, yt); fill("b", px, yt, xl, B); fill("m", xl, yt, xr, B); x.restore();
+  K.rr(px, py, pw, ph, 10); x.strokeStyle = C.edge; x.lineWidth = 1; x.stroke();
+  const dr = n > 16 ? 8.5 : 12, boxes = T.map(t => [X(t.sr) - dr, Y(t.dr) - dr, X(t.sr) + dr, Y(t.dr) + dr]);
+  const hit = b => b[0] < px + 3 || b[2] > R - 3 || b[1] < py + 2 || b[3] > B - 2 || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  // names beside the dots: whole where there's room, else shortened, else the number alone (the list below has them all)
+  T.forEach(t => { const cx = X(t.sr), cy = Y(t.dr), z = n > 16 ? 10.5 : 12; let done = false;
+    x.font = body(600)(z);
+    for (const max of [180, 120, 84, 58]) { if (done) break; const nm = K.clip(t.name, body(600), z, max, z), tw = x.measureText(nm).width;
+      for (const [a, b, al] of [[cx + dr + 4, cy + z * .36, "left"], [cx - dr - 4, cy + z * .36, "right"], [cx, cy - dr - 4, "center"], [cx, cy + dr + z, "center"], [cx + dr, cy + dr + z, "right"], [cx - dr, cy + dr + z, "left"]]) { const x0 = al === "left" ? a : al === "right" ? a - tw : a - tw / 2, bx = [x0 - 1, b - z * .8, x0 + tw + 1, b + 2];
+        if (!hit(bx)) { boxes.push(bx); txt(nm, a, b, body(600)(z), C.ink, al); done = true; break; } } } });
+  // then each window's name, in the free spot nearest the corner of its area
+  [["c", xr, py, R, yb, 1, 0], ["w", xr, yb, R, B, 1, 1], ["r", px, py, xr, yt, 0, 0], ["b", px, yt, xl, B, 0, 1], ["m", xl, yt, xr, B, 0, 1]].forEach(([w, x0, y0, x1, y1, right, low]) => { const t = DYN_WIN[w][0].toUpperCase();
+    for (const s of [15, 12]) { const font = `800 ${s}px ${F.cond}`; x.font = font; const tw = x.measureText(t).width, th = s * .75, dx = Math.max(0, x1 - x0 - tw - 18), dy = Math.max(0, y1 - y0 - th - 18); let best = null;
+      for (let a = 0; a <= dx; a += 6) for (let b = 0; b <= dy; b += 6) { const X0 = right ? x1 - 9 - tw - a : x0 + 9 + a, Y0 = low ? y1 - 9 - th - b : y0 + 9 + b, c = a + b; if ((!best || c < best[2]) && !hit([X0 - 3, Y0 - 2, X0 + tw + 3, Y0 + th + 2])) best = [X0, Y0, c]; }
+      if (!best) continue; boxes.push([best[0], best[1], best[0] + tw, best[1] + th]); x.globalAlpha = .75; txt(t, best[0], best[1] + th, font, L ? SHR_WIN[w][0] : C.ink); x.globalAlpha = 1; break; } });
+  T.forEach(t => { const cx = X(t.sr), cy = Y(t.dr); x.beginPath(); x.arc(cx, cy, dr, 0, Math.PI * 2); x.fillStyle = SHR_WIN[t.w][0]; x.fill(); txt(t.pr, cx, cy + (n > 16 ? 3.7 : 5), K.cond(n > 16 ? 10.5 : 14), "#FFFFFF", "center"); });
+  txt("This season: better →", px + pw / 2, B + 17, body(600)(12), C.muted, "center");
+  x.save(); x.translate(40, py + ph / 2); x.rotate(-Math.PI / 2); txt("Long-term: better →", 0, 0, body(600)(12), C.muted, "center"); x.restore();
+  const y0 = B + 44; flow.forEach(f => { if (f.length === 2) K.tag(f[0], 114, y0 + f[1] - 13, true); else { txt(f[2], f[0], y0 + f[1], body(700)(12.5), L ? SHR_WIN[f[5]][0] : C.ink); txt(f[4], f[0] + f[3], y0 + f[1], body(500)(12.5), C.ink); } });
+  return K;
+}
+// 3. a few teams in detail
+async function shrTeams(D, aw, blurb, ts, title) {
+  const n = D.n, third = Math.max(1, Math.round(n / 3)), M = shrCanvas(700), fmt = c => c.v.toFixed(1), fp = t => t.S && D.P && t.S.cats.find(c => c.k === "fp"), nth = r => dynOrd(r);
+  const info = ts.map(t => { const S = t.S, a = aw.get(t.id), cats = S && !D.P ? S.cats : [], r1 = t.picks.filter(p => p.round === 1).length, f = fp(t);
+    let say = ""; if (a) { const s = (blurb.get(t.id) || "").match(/.+?[.!?](?= |$)/g) || []; say = a.t === "One-Man Band" ? `They have one star, then a big drop-off. ${s[1] ? s[1].trim() : ""}`.trim() : s.slice(0, 2).join("").trim(); }   // what earned the award, and the line that goes with it
+    const tiles = [S && S.proj ? ["Proj. record", S.proj] : null, S && S.odds != null ? ["Playoff odds", lgOddsPct(S.odds)] : null, t.sr ? ["This season", nth(t.sr)] : null, ["Dynasty", nth(t.dr)], f ? ["Pts per starter", `${fmt(f)} (${nth(f.r)})`] : null, t.age != null ? ["Roster age", t.age.toFixed(1)] : null, (LG.picks || []).length ? ["1st-round picks", String(r1)] : null].filter(Boolean);
+    M.x.font = M.body(700)(13); const aw1 = a ? M.x.measureText(a.t + "  ").width : 0; M.x.font = M.body(500)(13);
+    const lines = a ? (() => { const first = []; const ws = say.split(" "); let ln = ""; while (ws.length && M.x.measureText(ln + " " + ws[0]).width <= 476 - aw1) ln = ln ? ln + " " + ws.shift() : ws.shift(); first.push(ln); return first.concat(ws.length ? M.wrap(ws.join(" "), 476) : []); })() : [];
+    return { t, a, cats, tiles, lines, aw1, top: t.ps.filter(o => o.r).slice(0, 3), h: 26 + lines.length * 17 + 45 + (t.ps.some(o => o.r) ? 34 : 0) + (cats.length ? 38 : 0) + 10 }; });
+  const K = shrCanvas(SHR_TOP + info.reduce((s, o) => s + o.h, 0) + 6 + 37), { x, W, C, cond, body, clip, txt } = K, L = PC_LIGHT;
+  shrHead(K, D, title, "TEAM BY TEAM", [D.season ? "Projections for this season" : "Long-term value", "top dynasty players", info.some(o => o.cats.length) ? `category ranks out of ${n}` : ""].filter(Boolean).join(", "));
+  let y = SHR_TOP;
+  for (const { t, a, cats, tiles, lines, aw1, top, h } of info) { K.rule(y); let Y = y + 25;
+    txt(t.pr, 32, Y, cond(22), C.accent); const nx = 32 + Math.max(26, x.measureText(t.pr).width + 8), nm = clip(t.name.toUpperCase(), cond, 21, W - 32 - nx - (t.w ? 94 : 0), 14); txt(nm, nx, Y, x.font, C.ink); if (t.w) K.tag(t.w, W - 32, Y - 15, true);
+    Y += 18; lines.forEach((l, i) => { if (!i) txt(a.t, 32, Y, body(700)(13), C.wood); txt(l, 32 + (i ? 0 : aw1), Y, body(500)(13), C.ink); Y += 17; });
+    const cw = (W - 64) / tiles.length; tiles.forEach(([l, v], i) => { const X = 32 + i * cw, lb = clip(l, body(500), 11, cw - 6, 9); txt(lb, X, Y + 3, x.font, C.muted); const vv = clip(v, cond, 18, cw - 6, 11); txt(vv, X, Y + 21, x.font, C.ink); }); Y += 45;
+    if (top.length) { const tw = (W - 64) / 3; for (let i = 0; i < top.length; i++) { const X = 32 + i * tw; await K.face(top[i].n, X + 12, Y - 3, 12); const pn = clip(top[i].n, body(600), 12.5, tw - 36, 10); txt(pn, X + 29, Y + 1.5, x.font, C.ink); } Y += 34; }
+    if (cats.length) { const g = 3, w = (W - 64 - g * (cats.length - 1)) / cats.length; cats.forEach((c, i) => { const X = 32 + i * (w + g), hi = c.r <= third, lo = c.r > n - third, lab = (LG_COLS.find(o => o[0] === c.k) || [0, c.k])[1]; K.rr(X, Y - 16, w, 32, 5); x.fillStyle = hi ? "rgba(30,144,214,.17)" : lo ? "rgba(191,10,45,.12)" : L ? "rgba(30,15,36,.05)" : "rgba(255,255,255,.07)"; x.fill();
+      K.fit(lab, body(600), 10.5, w - 4, 8); txt(lab, X + w / 2, Y - 4, x.font, C.muted, "center"); K.fit(nth(c.r), body(700), 13, w - 4, 9); txt(nth(c.r), X + w / 2, Y + 10.5, x.font, hi ? (L ? "#1273AE" : C.good) : lo ? C.bad : C.ink, "center"); }); }
+    y += h; }
+  return K;
+}
+// the whole set: [{ name, blob, alt }]
+async function lgSharePics(D, aw) {
+  const title = LG.name.toUpperCase(), blurb = lgAwardBlurbs(D, aw), all = title + D.teams.map(t => t.name + t.name.toUpperCase() + t.ps.slice(0, 3).map(o => o.n).join("")).join("");
+  await monFonts(); try { await Promise.all(["500 12px Barlow", "600 12px Barlow", "700 12px Barlow", "800 20px 'Barlow Condensed'"].map(f => document.fonts.load(f, all + "Aa1"))); } catch (e) {}   // the weights used here, and the accented letters in names
+  await Promise.race([HS_READY, new Promise(r => setTimeout(r, 4000))]);   // player photos, if they're in yet; initials otherwise
+  const list = ts => ts.map(t => `${t.pr}. ${t.name}${t.w ? `, ${DYN_WIN[t.w][0]}` : ""}`).join("; "), out = [], add = async (name, K, alt) => out.push({ name, alt: `${title}: ${alt}`, blob: await K.done() });
+  const rk = D.season ? "Dynasty Power Rank" : "Team Dynasty Rank"; await add(rk, shrRanks(D, aw, title), `${rk}. ${list(D.teams)}`);
+  if (D.season) await add("Window map", shrMap(D, title), `Window map. ${list(D.teams)}`);
+  const np = Math.ceil(D.n / 6), per = Math.floor(D.n / np), extra = D.n % np; let at = 0;   // pages as even as they can be
+  for (let p = 0; p < np; p++) { const ts = D.teams.slice(at, at += per + (p < extra ? 1 : 0)); await add(np > 1 ? `Teams ${ts[0].pr} to ${ts[ts.length - 1].pr}` : "Team by team", await shrTeams(D, aw, blurb, ts, title), `Team by team. ${list(ts)}`); }
+  return out;
+}
+/* The preview. The pictures are ready before any button works, because a phone only opens its share sheet straight from a tap.
+   Phones: Share all sends the whole set at once, and each picture can go by itself. Computers: a clipboard holds one picture, so
+   Copy is on each one and the top button downloads the set. */
 async function lgShareOpen() {
   const sh = $("#sheet"), D = lgDynData(), aw = lgAwards(D), name = LG.name;
-  sh.innerHTML = `<div class="top"><div><h3 id="sheet-title">Share the league report</h3><div class="meta2">A picture your leaguemates can read without an Angle membership</div></div><button type="button" class="btn small" id="sheet-close">Close</button></div>
-    <div class="shr-act" id="shr-act"></div><div class="shr-pic" id="shr-pic"><p role="status">Making the picture…</p></div>`;
+  sh.innerHTML = `<div class="top"><div><h3 id="sheet-title">Share the league report</h3><div class="meta2">Pictures your leaguemates can read without an Angle membership</div></div><button type="button" class="btn small" id="sheet-close">Close</button></div>
+    <div id="shr"><p class="shr-wait" role="status">Making the pictures…</p></div>`;
   sheetReturn = document.activeElement; sheetShow(); $("#sheet-close").onclick = closeSheet; $("#sheet-close").focus();
-  const box = $("#shr-pic"), act = $("#shr-act");
-  let blob; try { blob = await lgSharePng(D, aw); } catch (e) { if (box.isConnected) box.innerHTML = `<p role="alert">Couldn't make the picture. Close this and try again.</p>`; return; }
-  if (!box.isConnected || sh.hidden) return;   // closed, or another card opened, while it was drawing
-  const file = new File([blob], `${slugify(name) || "league"}-dynasty-report-${localToday()}.png`, { type: "image/png" }), url = URL.createObjectURL(blob), img = new Image();
-  if (lgShareOpen.url) URL.revokeObjectURL(lgShareOpen.url); lgShareOpen.url = url;   // the last picture, freed
-  img.alt = `${name}: ${D.season ? "Dynasty Power Rank" : "Team Dynasty Rank"}. ` + D.teams.map(t => `${t.pr}. ${t.name}${t.w ? `, ${DYN_WIN[t.w][0]}` : ""}`).join("; "); img.src = url; box.replaceChildren(img);
-  let canShare = false; try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
-  const canCopy = IS_DESK && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write), b = [];
-  if (canShare) b.push(["share", "Share picture"]); if (canCopy) b.push(["copy", "Copy picture"]); b.push(["save", IS_DESK ? "Download" : "Save picture"]);
-  if (IS_DESK && canShare && canCopy) b.push(b.shift());   // computers: copy, download, then share
-  act.innerHTML = b.map(([k, t], i) => `<button type="button" class="btn${i ? "" : " primary"}" data-k="${k}">${t}</button>`).join("") + `<p class="status" role="status"></p>`;
-  const say = t => { act.querySelector(".status").textContent = t; };
-  act.onclick = async e => { const k = e.target.closest("[data-k]"); if (!k) return; say("");
+  const box = $("#shr"); let pics;
+  try { pics = await lgSharePics(D, aw); } catch (e) { if (box.isConnected) box.innerHTML = `<p class="shr-wait" role="alert">Couldn't make the pictures. Close this and try again.</p>`; return; }
+  if (!box.isConnected || sh.hidden) return;   // closed, or another card opened, while they were drawing
+  (lgShareOpen.urls || []).forEach(u => URL.revokeObjectURL(u));   // the last set, freed
+  const base = `${slugify(name) || "league"}-dynasty-report-${localToday()}`, n = pics.length;
+  pics.forEach((p, i) => { p.file = new File([p.blob], `${base}-${i + 1}-${slugify(p.name)}.png`, { type: "image/png" }); p.url = URL.createObjectURL(p.blob); }); lgShareOpen.urls = pics.map(p => p.url);
+  const can = fs => { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: fs })); } catch (e) { return false; } };
+  const files = pics.map(p => p.file), one = can([files[0]]), all = one && can(files), copy = IS_DESK && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write), SAVE = IS_DESK ? "Download" : "Save";
+  const top = [all ? ["share", `Share all ${n}`] : null, ["save", `${SAVE} all ${n}`]].filter(Boolean); if (IS_DESK && all) top.reverse();
+  const btn = (k, i, t, c) => `<button type="button" class="btn${c}" data-k="${k}"${i == null ? "" : ` data-i="${i}" aria-label="${esc(`${t} ${pics[i].name}`)}"`}>${t}</button>`;
+  box.innerHTML = `<div class="shr-act">${top.map(([k, t], i) => btn(k, null, t, i ? "" : " primary")).join("")}</div><p class="status shr-say" role="status"></p>` +
+    pics.map((p, i) => `<figure class="shr-pic"><figcaption><b>${esc(p.name)}</b><span>${copy ? btn("copy", i, "Copy", " small") : one ? btn("share", i, "Share", " small") : ""}${btn("save", i, SAVE, " small")}</span></figcaption><img src="${p.url}" alt="${esc(p.alt)}"></figure>`).join("");
+  const say = t => { box.querySelector(".shr-say").textContent = t; }, save = p => { const a = document.createElement("a"); a.href = p.url; a.download = p.file.name; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); };
+  box.onclick = async e => { const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k, sel = b.dataset.i == null ? pics : [pics[+b.dataset.i]]; say("");
     try {
-      if (k.dataset.k === "share") await navigator.share({ files: [file] });
-      else if (k.dataset.k === "copy") { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); say("Copied. Paste it into your league chat."); }
-      else { const a = document.createElement("a"); a.href = url; a.download = file.name; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); say("Saved. Look for it in your downloads."); }
+      if (k === "share") await navigator.share({ files: sel.map(p => p.file) });
+      else if (k === "copy") { await navigator.clipboard.write([new ClipboardItem({ "image/png": sel[0].blob })]); say("Copied. Paste it into your league chat."); }
+      else { for (let i = 0; i < sel.length; i++) { if (i) await new Promise(r => setTimeout(r, 350)); save(sel[i]); } say(sel.length > 1 ? "Saved. Look for them in your downloads. If only one is there, your browser may be asking to allow the rest." : "Saved. Look for it in your downloads."); }   // browsers drop downloads fired all at once
     } catch (er) { if (er && er.name === "AbortError") return;   // they closed the share sheet
-      say(k.dataset.k === "copy" ? "This browser wouldn't copy it. Use Download instead." : k.dataset.k === "share" ? `Sharing didn't open here. Use ${IS_DESK ? "Download" : "Save picture"} instead.` : "Couldn't save the picture."); } };
+      say(k === "copy" ? "This browser wouldn't copy it. Use Download instead." : k === "share" ? `Sharing didn't open here. Use ${SAVE} instead.` : "Couldn't save it."); } };
 }
 /* A team's Dynasty report (layout 2026-11-13, a mix of the A and B mockups). Desktop: a summary sidebar that stays in view
    (team, window, Power Rank / Dynasty / This season bars, roster age, top-50 players, picks count, best asset, the draft picks), and on
