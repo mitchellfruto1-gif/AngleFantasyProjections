@@ -10351,13 +10351,14 @@ function renderLgDynasty(out) {
    Share report on the league view turns the league's report into a short set of pictures for the group chat, so leaguemates can
    read it without a membership:
      1. Dynasty Power Rank: every team in order, with its award and what earned it, its window and its two places.
-     2. Window map: today's map, with the windows shaded where they really start and end, and the teams in each one.
+     2. Window map: the map on the page, as it stands today, then each window's teams with the map's short label beside each name.
      3. Team by team: each team's projected record, playoff odds, roster age, top dynasty players and place in every category.
         Six teams a picture at most, so the text stays readable on a phone.
    Several pictures and not one, because a phone shrinks a very tall picture until it can't be read. They're drawn in the browser
    on the Monday images' canvas (monCanvas) and nothing is uploaded. The sender's own team isn't marked, and no player's dynasty
    rank number shows: the ranks are for members. */
-const SHR_WIN = { c: ["#1579B8", "strong now and built to last"], w: ["#C75B00", "strong now, weaker long-term"], r: ["#7D1D98", "better long-term than now"], m: ["#6E5A72", "in between, could go either way"], b: ["#BF0A2D", "low now, building for later"] };
+// the app's own window colors, in its light theme
+const SHR_WIN = { c: ["rgb(30,144,214)", "strong now and built to last"], w: ["#D96500", "strong now, weaker long-term"], r: ["#7D1D98", "better long-term than now"], m: ["#6E5A72", "in between, could go either way"], b: ["rgb(191,10,45)", "low now, building for later"] };
 const SHR_TOP = 206;   // under the header band and the picture's own heading
 const shrSay = a => a.t === "One-Man Band" ? "One star, then a big drop-off" : a.s;   // the one award whose reason gives away rank numbers
 // drawing helpers over a monCanvas: fonts, text that shrinks and then ends in "…", the window tag, a rule
@@ -10392,37 +10393,32 @@ function shrRanks(D, aw, title) {
   wins.forEach((w, i) => { const X = 32 + (i % 2) * 242, Y = y + 22 + Math.floor(i / 2) * 19, lab = DYN_WIN[w][0]; txt(lab, X, Y, body(700)(12), PC_LIGHT ? SHR_WIN[w][0] : C.ink); txt(SHR_WIN[w][1], X + x.measureText(lab + " ").width + 2, Y, body(500)(12), C.muted); });
   return K;
 }
-// 2. the window map. Two teams never share a place on either axis, so the dots (numbered by Dynasty Power Rank) can't cover each other
+// 2. the window map: the one on the page, from the same layout (dymLayout), colors and lettering. Nobody is marked "you", and a team
+// the page would leave without a label (no room; there you can tap the dot) gets one a little further out, on a thin line
 function shrMap(D, title) {
-  const n = D.n, k = Math.max(1, Math.round(n * .3)), G = ["c", "w", "r", "m", "b"].map(w => [w, D.teams.filter(t => t.w === w)]).filter(g => g[1].length), T = D.teams.filter(t => t.w);
+  const A = dymLayout(D), G = ["c", "w", "r", "m", "b"].map(w => [w, D.teams.filter(t => t.w === w)]).filter(g => g[1].length), lab = new Map(), used = new Map();
+  D.teams.forEach(t => { const s = A.label(t), k = (used.get(s) || 0) + 1; used.set(s, k); lab.set(t.id, k > 1 ? s + k : s); });   // labels still alike after the page's own fix get a number
+  const pts = A.lay(new Map(D.teams.map(t => [t.id, { dr: t.dr, sr: t.sr, w: t.w }])), null, t => lab.get(t.id));
   // the list under the map wraps, so it's measured first to know how tall the picture is
   const M = shrCanvas(700), flow = []; let ly = 0;
-  G.forEach(([w, ts]) => { let X = 126; const y0 = ly; ts.forEach(t => { const num = String(t.pr) + " "; M.x.font = M.body(700)(12.5); const nwd = M.x.measureText(num).width + 1, nm = M.clip(t.name, M.body(500), 12.5, 340, 12.5), w1 = nwd + M.x.measureText(nm).width; if (X > 126 && X + w1 > 508) { X = 126; ly += 18; } flow.push([X, ly, num, nwd, nm, w]); X += w1 + 14; }); flow.push([w, y0]); ly += 27; });
-  const px = 50, pw = 458, ph = n > 16 ? 470 : 420, py = SHR_TOP, K = shrCanvas(py + ph + 42 + ly + 4 + 37), { x, C, W, F, body, txt } = K, L = PC_LIGHT;
-  shrHead(K, D, title, "WINDOW MAP", "Higher is better long-term, right is better this season. Number = Power Rank");
-  const in_ = n > 16 ? 15 : 24, X = r => px + in_ + (n - r) / Math.max(n - 1, 1) * (pw - 2 * in_), Y = r => py + in_ + (r - 1) / Math.max(n - 1, 1) * (ph - 2 * in_);
-  // the windows, shaded by the same rule that gives a team its window (top 30% and bottom 30% on each side)
-  const xl = (X(n - k + 1) + X(n - k)) / 2, xr = (X(k) + X(k + 1)) / 2, yt = (Y(k) + Y(k + 1)) / 2, yb = (Y(n - k) + Y(n - k + 1)) / 2, R = px + pw, B = py + ph;
-  x.save(); K.rr(px, py, pw, ph, 10); x.clip(); const fill = (w, a, b, c, d) => { x.globalAlpha = L ? .13 : .3; x.fillStyle = SHR_WIN[w][0]; x.fillRect(a, b, c - a, d - b); x.globalAlpha = 1; };
-  fill("c", xr, py, R, yb); fill("w", xr, yb, R, B); fill("r", px, py, xr, yt); fill("b", px, yt, xl, B); fill("m", xl, yt, xr, B); x.restore();
-  K.rr(px, py, pw, ph, 10); x.strokeStyle = C.edge; x.lineWidth = 1; x.stroke();
-  const dr = n > 16 ? 8.5 : 12, boxes = T.map(t => [X(t.sr) - dr, Y(t.dr) - dr, X(t.sr) + dr, Y(t.dr) + dr]);
-  const hit = b => b[0] < px + 3 || b[2] > R - 3 || b[1] < py + 2 || b[3] > B - 2 || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-  // names beside the dots: whole where there's room, else shortened, else the number alone (the list below has them all)
-  T.forEach(t => { const cx = X(t.sr), cy = Y(t.dr), z = n > 16 ? 10.5 : 12; let done = false;
-    x.font = body(600)(z);
-    for (const max of [180, 120, 84, 58]) { if (done) break; const nm = K.clip(t.name, body(600), z, max, z), tw = x.measureText(nm).width;
-      for (const [a, b, al] of [[cx + dr + 4, cy + z * .36, "left"], [cx - dr - 4, cy + z * .36, "right"], [cx, cy - dr - 4, "center"], [cx, cy + dr + z, "center"], [cx + dr, cy + dr + z, "right"], [cx - dr, cy + dr + z, "left"]]) { const x0 = al === "left" ? a : al === "right" ? a - tw : a - tw / 2, bx = [x0 - 1, b - z * .8, x0 + tw + 1, b + 2];
-        if (!hit(bx)) { boxes.push(bx); txt(nm, a, b, body(600)(z), C.ink, al); done = true; break; } } } });
-  // then each window's name, in the free spot nearest the corner of its area
-  [["c", xr, py, R, yb, 1, 0], ["w", xr, yb, R, B, 1, 1], ["r", px, py, xr, yt, 0, 0], ["b", px, yt, xl, B, 0, 1], ["m", xl, yt, xr, B, 0, 1]].forEach(([w, x0, y0, x1, y1, right, low]) => { const t = DYN_WIN[w][0].toUpperCase();
-    for (const s of [15, 12]) { const font = `800 ${s}px ${F.cond}`; x.font = font; const tw = x.measureText(t).width, th = s * .75, dx = Math.max(0, x1 - x0 - tw - 18), dy = Math.max(0, y1 - y0 - th - 18); let best = null;
-      for (let a = 0; a <= dx; a += 6) for (let b = 0; b <= dy; b += 6) { const X0 = right ? x1 - 9 - tw - a : x0 + 9 + a, Y0 = low ? y1 - 9 - th - b : y0 + 9 + b, c = a + b; if ((!best || c < best[2]) && !hit([X0 - 3, Y0 - 2, X0 + tw + 3, Y0 + th + 2])) best = [X0, Y0, c]; }
-      if (!best) continue; boxes.push([best[0], best[1], best[0] + tw, best[1] + th]); x.globalAlpha = .75; txt(t, best[0], best[1] + th, font, L ? SHR_WIN[w][0] : C.ink); x.globalAlpha = 1; break; } });
-  T.forEach(t => { const cx = X(t.sr), cy = Y(t.dr); x.beginPath(); x.arc(cx, cy, dr, 0, Math.PI * 2); x.fillStyle = SHR_WIN[t.w][0]; x.fill(); txt(t.pr, cx, cy + (n > 16 ? 3.7 : 5), K.cond(n > 16 ? 10.5 : 14), "#FFFFFF", "center"); });
-  txt("This season: better →", px + pw / 2, B + 17, body(600)(12), C.muted, "center");
-  x.save(); x.translate(40, py + ph / 2); x.rotate(-Math.PI / 2); txt("Long-term: better →", 0, 0, body(600)(12), C.muted, "center"); x.restore();
-  const y0 = B + 44; flow.forEach(f => { if (f.length === 2) K.tag(f[0], 114, y0 + f[1] - 13, true); else { txt(f[2], f[0], y0 + f[1], body(700)(12.5), L ? SHR_WIN[f[5]][0] : C.ink); txt(f[4], f[0] + f[3], y0 + f[1], body(500)(12.5), C.ink); } });
+  G.forEach(([w, ts]) => { let X = 126; const y0 = ly; ts.forEach(t => { const l = lab.get(t.id) + " "; M.x.font = M.body(700)(12.5); const lw = M.x.measureText(l).width + 2, nm = M.clip(t.name, M.body(500), 12.5, 330, 12.5), w1 = lw + M.x.measureText(nm).width; if (X > 126 && X + w1 > 508) { X = 126; ly += 18; } flow.push([X, ly, l, lw, nm, w]); X += w1 + 14; }); flow.push([w, y0]); ly += 27; });
+  const z = 476 / A.W, cut = 12, top = SHR_TOP, ph = (A.H - cut) * z + 4, K = shrCanvas(top + ph + 30 + ly + 2 + 37), { x, C, W, F, body, txt } = K, L = PC_LIGHT;
+  const T = L ? { surface: "#FFFBF6", bg: "#F7EEE3", line: "#E6D6C6", muted: "#6E5A72" } : { surface: "#1E1024", bg: "#140A18", line: "#3A2541", muted: "#B5A0B8" };   // the site's theme colors
+  shrHead(K, D, title, "WINDOW MAP", "Dynasty value against this season, as of today");
+  K.rr(32, top, 476, ph, 10); x.fillStyle = T.surface; x.fill(); x.strokeStyle = C.edge; x.lineWidth = 1; x.stroke();
+  x.save(); x.translate(32, top - cut * z); x.scale(z, z);   // from here on, the page's own map units
+  const { pad, H } = A, MW = A.W, mono = (w, s) => `${w} ${s}px ${F.mono}`;
+  K.rr(pad, pad, MW - 2 * pad, H - 2 * pad, 8); x.fillStyle = T.bg; x.fill(); x.strokeStyle = T.line; x.lineWidth = 1; x.stroke();
+  x.setLineDash([4, 4]); x.beginPath(); x.moveTo(MW / 2, pad); x.lineTo(MW / 2, H - pad); x.moveTo(pad, H / 2); x.lineTo(MW - pad, H / 2); x.stroke(); x.setLineDash([]);
+  x.globalAlpha = .8; K.sp(".8px"); [[MW - pad - 6, pad + 14, "right", "CONTENDER"], [pad + 6, pad + 14, "left", "RISING"], [MW - pad - 6, H - pad - 8, "right", "WIN NOW"], [pad + 6, H - pad - 8, "left", "REBUILD"]].forEach(([a, b, al, t]) => txt(t, a, b, mono(600, 10), T.muted, al)); K.sp("0px"); x.globalAlpha = 1;
+  txt("This season → better", MW / 2, H - 6, mono(500, 10), T.muted, "center"); x.save(); x.translate(12, H / 2); x.rotate(-Math.PI / 2); txt("Dynasty → better", 0, 0, mono(500, 10), T.muted, "center"); x.restore();
+  pts.filter(p => !p.L).forEach(p => { const t = lab.get(p.x.id), w = t.length * 5.6 + 2;
+    for (let d = 12; d < 90 && !p.L; d += 4) for (let i = 0; i < 16 && !p.L; i++) { const g = i * Math.PI / 8, a = p.cx + Math.cos(g) * (d + w / 2), b = p.cy + Math.sin(g) * d, bx = [a - w / 2, b - 5.5, a + w / 2, b + 5.5]; if (!pts.hit(bx)) { pts.boxes.push(bx); p.L = { dx: a - p.cx, dy: b - p.cy + 3.5, an: "middle", t };
+      x.strokeStyle = T.muted; x.lineWidth = .7; x.beginPath(); x.moveTo(p.cx, p.cy); x.lineTo(a - Math.cos(g) * w / 2, b - Math.sin(g) * 5); x.stroke(); } } });
+  pts.forEach(p => { x.beginPath(); x.arc(p.cx, p.cy, 5.5, 0, Math.PI * 2); x.fillStyle = SHR_WIN[p.s.w][0]; x.fill(); x.strokeStyle = T.surface; x.lineWidth = 1.5; x.stroke(); });
+  pts.forEach(p => { if (p.L) txt(p.L.t, p.cx + p.L.dx, p.cy + p.L.dy, mono(600, 9.5), T.muted, { start: "left", end: "right", middle: "center" }[p.L.an]); });
+  x.restore();
+  const y0 = top + ph + 29; flow.forEach(f => { if (f.length === 2) K.tag(f[0], 114, y0 + f[1] - 13, true); else { txt(f[2], f[0], y0 + f[1], body(700)(12.5), L ? SHR_WIN[f[5]][0] : C.ink); txt(f[4], f[0] + f[3], y0 + f[1], body(500)(12.5), C.ink); } });
   return K;
 }
 // 3. a few teams in detail
@@ -10653,8 +10649,9 @@ function lgDynYears(D) {
   return out;
 }
 const DYM_COL = { c: "rgb(var(--good))", w: "var(--rim)", r: "var(--purple)", b: "rgb(var(--bad))", m: "var(--muted)" };
-function lgDynMap(D) {
-  const n = D.n, mine = lgSaved.team, W = 380, H = 360, pad = 26, in_ = 30, X = r => pad + in_ + (n - r) / Math.max(n - 1, 1) * (W - 2 * pad - 2 * in_), Y = r => pad + in_ + (r - 1) / Math.max(n - 1, 1) * (H - 2 * pad - 2 * in_);
+// the map's layout: each team's spot and short label. The Dynasty report (lgDynMap) and the shared picture (shrMap) both draw from it
+function dymLayout(D) {
+  const n = D.n, W = 380, H = 360, pad = 26, in_ = 30, X = r => pad + in_ + (n - r) / Math.max(n - 1, 1) * (W - 2 * pad - 2 * in_), Y = r => pad + in_ + (r - 1) / Math.max(n - 1, 1) * (H - 2 * pad - 2 * in_);
   // a short label for each dot: Fantrax's own short name (LAC, CHI...), else the team name's initials or its first letters
   const fxShort = new Map(); (LG.matchups || []).forEach(m => (m.matchupList || []).forEach(g => [g.away, g.home].forEach(t => { if (t && t.id && t.shortName) fxShort.set(t.id, t.shortName); })));
   const short = x => { const s = fxShort.get(x.id); if (s && s.length <= 7) return s; const w = String(x.name).replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean);
@@ -10664,16 +10661,21 @@ function lgDynMap(D) {
     const first = x => (String(x.name).replace(/[^A-Za-z0-9' ]/g, "").trim().split(/\s+/)[0] || "").replace(/'s$/i, "").slice(0, 9);
     const uniq = new Map(D.teams.map(x => [x.id, cnt.get(raw.get(x.id)) > 1 ? first(x) || raw.get(x.id) : raw.get(x.id)])); short.u = uniq; }
   const shortU = x => (short.u && short.u.get(x.id)) || short(x);
-  const years = lgDynYears(D), yr0 = Math.max(0, Math.min(DYN_TM, lgv.dyr | 0));
   // one step's layout: each team's spot, and its label placed without overlaps (your team first, then down the dynasty order; each tries right, left, above, below its dot)
-  const lay = y => { const S = years[y], pts = D.teams.filter(x => x.sr).map(x => { const s = S.get(x.id); return { x, s, cx: X(s.sr), cy: Y(s.dr), me: x.id === mine }; }), boxes = pts.map(p => [p.cx - 6, p.cy - 6, p.cx + 6, p.cy + 6]);
+  const lay = (S, mine, lab = shortU) => { const pts = D.teams.filter(x => x.sr).map(x => { const s = S.get(x.id); return { x, s, cx: X(s.sr), cy: Y(s.dr), me: x.id === mine }; }), boxes = pts.map(p => [p.cx - 6, p.cy - 6, p.cx + 6, p.cy + 6]);
     boxes.push([W - pad - 72, pad + 4, W - pad, pad + 17], [pad, pad + 4, pad + 56, pad + 17], [W - pad - 62, H - pad - 18, W - pad, H - pad - 5], [pad, H - pad - 18, pad + 64, H - pad - 5]);   // the corner window names
     const hit = b => b[0] < pad || b[2] > W - pad || b[1] < pad || b[3] > H - pad || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    [...pts].sort((a, b) => b.me - a.me || a.s.dr - b.s.dr).forEach(p => { const t = p.me ? shortU(p.x) + " · you" : shortU(p.x), w = t.length * 5.6 + 2, h = 10, r = p.me ? 9 : 7;
+    [...pts].sort((a, b) => b.me - a.me || a.s.dr - b.s.dr).forEach(p => { const t = p.me ? lab(p.x) + " · you" : lab(p.x), w = t.length * 5.6 + 2, h = 10, r = p.me ? 9 : 7;
       for (const [lx, ly, an] of [[p.cx + r + 2, p.cy + 3.5, "start"], [p.cx - r - 2, p.cy + 3.5, "end"], [p.cx, p.cy - r - 3, "middle"], [p.cx, p.cy + r + 10, "middle"]]) {
         const x0 = an === "start" ? lx : an === "end" ? lx - w : lx - w / 2, b = [x0, ly - h + 1, x0 + w, ly + 2];
         if (!hit(b)) { boxes.push(b); p.L = { dx: lx - p.cx, dy: ly - p.cy, an, t }; break; } } });
-    return pts; };
+    return Object.assign(pts, { boxes, hit }); };
+  return { W, H, pad, X, Y, lay, label: shortU };
+}
+function lgDynMap(D) {
+  const mine = lgSaved.team, M = dymLayout(D), { W, H, pad, X, Y } = M;
+  const years = lgDynYears(D), yr0 = Math.max(0, Math.min(DYN_TM, lgv.dyr | 0));
+  const lay = y => M.lay(years[y], mine);
   const path = (id, y) => years.map((S, i) => `${i ? "→" : ""}<i class="dyw ${S.get(id).w}${i === y ? " now" : ""}">${DYN_WIN[S.get(id).w][0]}</i>`).join("");
   const tip = (p, y) => { const x = p.x, s = p.s, bp = x.ps.filter(o => o.r).sort((a, b) => a.r - b.r)[0];
     return `<b>${esc(x.name)}${p.me ? " · you" : ""}</b><span>${dynTag(s.w)}</span>${y ? `<span>In ${y} season${y > 1 ? "s" : ""}: Dynasty <b>${dynOrd(s.dr)}</b> · Strength <b>${dynOrd(s.sr)}</b></span><span>Today: Dynasty ${dynOrd(x.dr)} · This season ${dynOrd(x.sr)}</span><span class="dym-pt">${path(x.id, y)}</span>`
