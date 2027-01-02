@@ -1836,6 +1836,10 @@ table.dyx-t { width: 100%; min-width: 0; border-collapse: collapse; font-size: 1
 .dpr-c .hi { background: rgba(var(--good), .17); } .dpr-c .hi b { color: rgb(var(--good)); } .dpr-c .lo { background: rgba(var(--bad), .13); } .dpr-c .lo b { color: rgb(var(--bad)); }
 .dpr-f { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; font-size: 13.5px; } .dpr-f .btn { min-height: 40px; }
 .dpr-note { margin: 8px 2px 0; }
+.dpr-top { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 10px; } .dpr-top .status { flex: 1 1 260px; margin: 0; } .dpr-top .btn { flex: none; min-height: 40px; }
+/* Share the league's Dynasty report (2027-01-01): the buttons, then the picture under them, since a big league's picture scrolls */
+.shr-pic { margin: 12px 0 0; min-height: 200px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .shr-pic img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; } .shr-pic p { margin: 0; padding: 16px; color: var(--muted); font-size: 14px; }
+.shr-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 44px; margin-top: 12px; } .shr-act .btn { flex: 1 1 130px; min-height: 44px; } .shr-act .status { flex: 1 1 100%; margin: 0; } .shr-act .status:empty { display: none; }
 @container (max-width: 420px) { .dpr-h, .dpr-t > summary { padding-inline: 10px; } .dpr-t > summary { grid-template-columns: 26px minmax(0, 1fr) auto 12px; column-gap: 7px; } .dpr-r { font-size: 16px; } .dpr-b { padding-inline: 10px; } .dpr-c { grid-template-columns: repeat(5, minmax(0, 1fr)); } .dpr-s { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dpr-s b { font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .dpr-t > summary::after { transition: none; } }
 .dym { margin: 0; background: var(--surface); border: 2px solid #111; border-radius: 10px; padding: 10px 12px; }
@@ -7798,8 +7802,8 @@ async function monBuild(A, B) {
 /* the branded PNGs: 1080 x 1350 (drawn at 540 x 675, 2x). 2026-12-08: same look as the other promo cards and the Market
    card (mkCardPng): light by default (purple header band, wood-to-orange stripe, Barlow Condensed titles, dark footer bar),
    ?theme=dark for the deep purple version. Gains blue, drops red. */
-function monCanvas() {
-  const W = 540, H = 675, S = 2, cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
+function monCanvas(H = 675) {   // H: taller for the league Dynasty report, which grows with the league
+  const W = 540, S = 2, cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
   const x = cv.getContext("2d"); x.scale(S, S); x.textBaseline = "alphabetic";
   const L = PC_LIGHT;
   const C = L ? { purple: "#7D1D98", accent: "#7D1D98", card: "rgba(255,255,255,.82)", ink: "#1E0F24", muted: "#6E5A72", line: "rgba(30,15,36,.12)", edge: "rgba(30,15,36,.12)",
@@ -7810,7 +7814,7 @@ function monCanvas() {
   const sp = v => { if ("letterSpacing" in x) x.letterSpacing = v; };
   const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
   const fit = (t, font, size, maxW, min = 8) => { let s = size; x.font = font(s); while (x.measureText(t).width > maxW && s > min) { s -= .5; x.font = font(s); } return x.measureText(t).width <= maxW; };
-  const BAND = 150, FOOT = 638;   // header band bottom, footer top
+  const BAND = 150, FOOT = H - 37;   // header band bottom, footer top
   const frame = (kicker, title, sub, foot) => {
     const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, C.bg0); bg.addColorStop(1, C.bg1); x.fillStyle = bg; x.fillRect(0, 0, W, H);
     const glow = (gx, gy, r, col) => { const g = x.createRadialGradient(gx, gy, 0, gx, gy, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); };
@@ -7831,8 +7835,8 @@ function monCanvas() {
     const URL_T = "ANGLEFANTASYBBPROJECTIONS.COM"; sp("0px"); x.font = `700 14px ${F.cond}`; const uw = x.measureText(URL_T).width + URL_T.length * 1.6;
     const ft = foot.toUpperCase(), room = W - 64 - uw - 18; let fs = 10, ls = 1.2; x.font = `500 ${fs}px ${F.mono}`;
     while (x.measureText(ft).width + ft.length * ls > room && fs > 7) { fs -= .5; ls = Math.max(.4, ls - .2); x.font = `500 ${fs}px ${F.mono}`; }
-    sp(ls + "px"); x.fillStyle = L ? "rgba(243,217,184,.7)" : C.muted; x.fillText(ft, 32, 662);
-    x.textAlign = "right"; x.fillStyle = L ? "#E2A370" : C.wood; sp("1.6px"); x.font = `700 14px ${F.cond}`; x.fillText(URL_T, W - 32, 663); x.textAlign = "left"; sp("0px");
+    sp(ls + "px"); x.fillStyle = L ? "rgba(243,217,184,.7)" : C.muted; x.fillText(ft, 32, FOOT + 24);
+    x.textAlign = "right"; x.fillStyle = L ? "#E2A370" : C.wood; sp("1.6px"); x.font = `700 14px ${F.cond}`; x.fillText(URL_T, W - 32, FOOT + 25); x.textAlign = "left"; sp("0px");
   };
   // headshot in a wood-to-orange ring (same as the Market card)
   const face = async (name, cx, cy, R) => {
@@ -10047,6 +10051,7 @@ $("#lgv-out").addEventListener("click", e => {
   if (e.target.closest("[data-setdyn]")) { lgSaved.type = "dynasty"; lgSave(); renderLeagueBar(); renderMyLeague(); return; }
   // Dynasty report: a team's report (data-dteam="" = back to the league), and its trade partners → the trade machine
   const dt = e.target.closest("[data-dteam]"); if (dt) { lgv.dteam = dt.dataset.dteam || null; renderMyLeague(); if (!dt.closest("#lgd-seg")) $("#view-lg").scrollIntoView({ block: "start" }); const sb = $(`#lgd-seg button[aria-pressed="true"]`); if (dt.closest("#lgd-seg") && sb) sb.focus(); return; }
+  if (e.target.closest("[data-dshare]")) { lgShareOpen(); return; }
   const dx = e.target.closest("[data-dtrade]"); if (dx) { lgv.view = "machine"; lgv.tx = []; lgv.dest = {}; lgv.ta = lgv.dteam || lgSaved.team; lgv.tb = dx.dataset.dtrade; lgv.team = null; lgv.dteam = null;
     if (dx.dataset.get) { lgv.get = [dx.dataset.get]; lgv.give = []; } else { lgv.give = [dx.dataset.give]; lgv.get = []; } renderMyLeague(); $("#view-lg").scrollIntoView({ block: "start" }); return; }
   const tm = e.target.closest("[data-team]"); if (tm) { lgv.team = tm.dataset.team; renderMyLeague(); $("#view-lg").scrollIntoView({ block: "start" }); return; }
@@ -10335,12 +10340,72 @@ function renderLgDynasty(out) {
   // Teams by window: beside the table under the map in big leagues (the long table leaves room there), full width below it in leagues of 16 or fewer
   const winBox = !D.season ? "" : `<details class="dyx-fold dym-w" data-dk="dyx:windows"${dashIsOpen("dyx:windows", true) ? " open" : ""}><summary><h4>Teams by window <small>tap a team for its report</small></h4></summary>${["c", "w", "r", "m", "b"].map(w => { const ts = D.teams.filter(x => x.w === w); return ts.length ? `<div class="dym-wg"><div class="dym-wh">${dynTag(w)}<b>${ts.length}</b><small>${esc(DYN_WIN[w][1].split(":")[0])}</small></div><div class="dym-wt">${ts.map(x => `<button type="button" class="dym-wb${x.id === mine ? " me" : ""}" data-dteam="${esc(x.id)}">${esc(x.name)}<small>${dynOrd(x.dr)} · ${dynOrd(x.sr)}</small></button>`).join("")}</div></div>` : ""; }).join("")}<p class="status dym-wn">Each team: dynasty place · this season</p></details>`;
   const big = D.n > 16, aw = lgAwards(D), blurb = lgAwardBlurbs(D, aw);
-  out.innerHTML = `${seg}<p class="status">${esc(LG.name)} · ${D.K === "s" ? "Angle Salary Dynasty Ranks (9-cat, November 2026)" : `Angle Dynasty Ranks (${list}, ${D.P ? "November" : "December"} 2026)`}${D.season ? " and this season's projected standings" : ""} · tap a team for its projections</p>
+  out.innerHTML = `${seg}<div class="dpr-top"><p class="status">${esc(LG.name)} · ${D.K === "s" ? "Angle Salary Dynasty Ranks (9-cat, November 2026)" : `Angle Dynasty Ranks (${list}, ${D.P ? "November" : "December"} 2026)`}${D.season ? " and this season's projected standings" : ""} · tap a team for its projections</p><button type="button" class="btn" data-dshare="1">Share report</button></div>
     <div class="lgdyn-g"><div><div class="dpr"><div class="dpr-h">${D.season ? `<span title="60% long-term value on the dynasty ranks, 40% projected finish this season">Dynasty Power Rank</span>` : `<span title="Teams in order of long-term value on the Angle Dynasty Ranks">Team Dynasty Rank</span>`}${D.season ? "<span>Window</span>" : ""}</div>
     ${D.teams.map(x => `<details class="dpr-t${x.id === mine ? " me" : ""}" data-dprt="${esc(x.id)}"${lgv.dopen && lgv.dopen.has(LG.id + "|" + x.id) ? " open" : ""}><summary><b class="dpr-r" title="${D.season ? "Dynasty Power Rank: 60% dynasty, 40% this season" : "Long-term value on the dynasty ranks"}">${x.pr}</b><span class="dpr-n">${esc(x.name)}${x.id === mine ? ` <span class="tag lg mine">Mine</span>` : ""}</span>${dynTag(x.w)}${aw.has(x.id) ? `<span class="dpr-q"><span class="dpr-a"><b>${esc(aw.get(x.id).t)}</b> <small title="Place in the league: long-term value on the dynasty ranks, and projected finish this season">Dynasty ${dynOrd(x.dr)}${x.sr ? ` · This season ${dynOrd(x.sr)}` : ""}</small></span> ${esc(blurb.get(x.id))}</span>` : ""}</summary>${lgDynRowBody(x, D)}</details>`).join("")}</div><p class="status dpr-note">One award per team, based on its projections, roster, picks and salaries. They change as those do.</p></div>
     <div class="lgdyn-side">${D.season ? lgDynMap(D) : ""}${big ? winBox : ""}</div></div>${big ? "" : `<div class="lgdyn-below">${winBox}</div>`}
     <p class="mu-note">${D.season ? `<b>Dynasty Power Rank</b> is 60% a team's dynasty place and 40% its projected place this season, and a tie goes to the better dynasty place. The dynasty place comes from long-term value` : "Teams are ranked by long-term value"}: every rostered player's ${D.K === "s" ? "Angle Salary Dynasty Rank (real NBA contracts priced in)" : `Angle Dynasty Rank (the ${list} list)`}, weighted so stars count far more than depth (#1 is worth about six #50s), with a team's best ${LG.cap || 10} players counting fully and the rest half. Players outside the top 300 count 0.${(LG.picks || []).length ? ` Future draft picks count too: each pick's slot is projected from its original owner's place in the current ${LG.src} standings (last place picks first; picks two or more drafts away lean toward the middle of the round) and is worth the rookie at that spot on the Angle Dynasty Ranks (pick 1 = the best-ranked current rookie), 15% less for each year further out.` : ""} ${D.season ? `The window compares the dynasty place with the team's place in Projected standings: <b>Contender</b> = top of both, <b>Win now</b> = top this season but near the bottom long-term, <b>Rising</b> = long-term value ahead of this season, <b>Rebuild</b> = near the bottom of both, <b>Middle</b> = in between.` : `Windows need Projected standings, which don't support this league's format yet, so only the dynasty order shows.`}</p>`;
   lgDynTmWire();
+}
+/* ---------- Share the league's Dynasty report (2027-01-01) ----------
+   Share report on the league view opens the whole league as one picture for the group chat, so leaguemates can read it without
+   a membership. Drawn here in the browser on the Monday images' canvas (monCanvas), nothing is uploaded: every team in Dynasty
+   Power Rank order with its award and what earned it, its window and its two places, then what the windows mean. It's 1080 px
+   wide and grows with the league (30 teams is a bit taller than a phone screen). The sender's own team isn't marked. */
+const SHR_WIN = { c: ["#1579B8", "strong now and built to last"], w: ["#C75B00", "strong now, weaker long-term"], r: ["#7D1D98", "better long-term than now"], m: ["#6E5A72", "in between, could go either way"], b: ["#BF0A2D", "low now, building for later"] };
+async function lgSharePng(D, aw) {
+  const title = LG.name.toUpperCase(), all = title + D.teams.map(t => t.name + t.name.toUpperCase()).join(""); await monFonts();
+  try { await Promise.all(["500 12px Barlow", "700 12px Barlow", "800 20px 'Barlow Condensed'"].map(f => document.fonts.load(f, all + "Aa1"))); } catch (e) {}   // the two Barlow weights used here, and the accented letters in team names
+  const n = D.n, rh = Math.max(34, Math.min(48, 48 - (n - 10) * .8)), wins = D.season ? ["c", "w", "r", "m", "b"].filter(w => D.teams.some(x => x.w === w)) : [];
+  const top = 206, leg = wins.length ? 18 + Math.ceil(wins.length / 2) * 19 : 8, K = monCanvas(Math.round(top + n * rh + leg + 8 + 37)), { x, W, C, F } = K;
+  // shrink to min, then cut with an ellipsis (by character, so an emoji in a team name isn't cut in half); sets the font
+  const clip = (t, font, size, maxW, min) => { if (K.fit(t, font, size, maxW, min)) return t; const a = Array.from(t); while (a.length > 1 && x.measureText(a.join("").trimEnd() + "…").width > maxW) a.pop(); return a.join("").trimEnd() + "…"; };
+  const cond = s => `800 ${s}px ${F.cond}`, body = w => s => `${w} ${s}px ${F.body}`;
+  const d = new Date(localToday() + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  K.frame("Angle dynasty report", clip(title, cond, 46, W - 64, 24), `${n}-team dynasty · ${D.K === "s" ? "9-cat salary" : D.P ? "points" : "9-cat"} ranks · ${d}`, "Angle Fantasy Basketball");
+  x.fillStyle = C.ink; x.font = cond(20); x.fillText(D.season ? "DYNASTY POWER RANK" : "TEAM DYNASTY RANK", 32, K.BAND + 27);
+  x.fillStyle = C.muted; x.font = body(500)(13); x.fillText(D.season ? "60% dynasty place, 40% projected place this season" : "Teams in order of long-term value", 32, K.BAND + 45);
+  const big = rh >= 40, nx = 70, rw = D.season ? 136 : 0, nw = W - 32 - nx - (rw ? rw + 12 : 0);
+  D.teams.forEach((t, i) => { const y = top + i * rh, a = aw.get(t.id), y1 = y + rh / 2 - 2, y2 = y + rh / 2 + (big ? 14 : 12);
+    x.strokeStyle = C.line; x.lineWidth = 1; x.beginPath(); x.moveTo(32, y); x.lineTo(W - 32, y); x.stroke();
+    x.fillStyle = C.accent; x.font = cond(big ? 25 : 21); x.textAlign = "center"; x.fillText(t.pr, 45, y + rh / 2 + (big ? 9 : 7.5)); x.textAlign = "left";
+    const nm = clip(t.name.toUpperCase(), cond, big ? 20 : 17, nw, 13); x.fillStyle = C.ink; x.fillText(nm, nx, y1);
+    if (a) { const z = big ? 12.5 : 11.5; let s = z; const wd = q => { x.font = body(700)(q); const b = x.measureText(a.t + " ").width; x.font = body(500)(q); return b + 3 + x.measureText(a.s).width; };
+      while (wd(s) > nw && s > 10) s -= .5;
+      x.font = body(700)(s); x.fillStyle = C.wood; x.fillText(a.t, nx, y2); const b = x.measureText(a.t + " ").width + 3; x.fillStyle = C.muted; x.fillText(clip(a.s, body(500), s, nw - b, s), nx + b, y2); }
+    if (t.w) { x.font = `700 ${big ? 13 : 12}px ${F.cond}`; K.sp(".6px"); const lab = DYN_WIN[t.w][0].toUpperCase(), ph = big ? 18 : 15, pw = 82, px = W - 32 - pw, py = y1 - (big ? 14.5 : 12);
+      K.rr(px, py, pw, ph, 4); x.fillStyle = SHR_WIN[t.w][0]; x.fill(); x.fillStyle = "#FFFFFF"; x.textAlign = "center"; x.fillText(lab, px + pw / 2, py + ph / 2 + (big ? 4.6 : 4.2)); x.textAlign = "left"; K.sp("0px");
+      x.fillStyle = C.muted; x.textAlign = "right"; K.fit(`Dynasty ${dynOrd(t.dr)} · Season ${dynOrd(t.sr)}`, body(500), big ? 12 : 11, rw); x.fillText(`Dynasty ${dynOrd(t.dr)} · Season ${dynOrd(t.sr)}`, W - 32, y2); x.textAlign = "left"; } });
+  const y = top + n * rh; x.strokeStyle = C.line; x.beginPath(); x.moveTo(32, y); x.lineTo(W - 32, y); x.stroke();
+  wins.forEach((w, i) => { const X = 32 + (i % 2) * 242, Y = y + 22 + Math.floor(i / 2) * 19, lab = DYN_WIN[w][0]; x.font = body(700)(12); x.fillStyle = PC_LIGHT ? SHR_WIN[w][0] : C.ink; x.fillText(lab, X, Y); const b = x.measureText(lab + " ").width + 2; x.font = body(500)(12); x.fillStyle = C.muted; x.fillText(SHR_WIN[w][1], X + b, Y); });
+  return K.done();
+}
+/* The preview. The picture is ready before any button works, because a phone only opens its share sheet straight from a tap.
+   Share shows where the browser can share a file (phones, some computers); computers also get Copy, to paste into a chat. */
+async function lgShareOpen() {
+  const sh = $("#sheet"), D = lgDynData(), aw = lgAwards(D), name = LG.name;
+  sh.innerHTML = `<div class="top"><div><h3 id="sheet-title">Share the league report</h3><div class="meta2">A picture your leaguemates can read without an Angle membership</div></div><button type="button" class="btn small" id="sheet-close">Close</button></div>
+    <div class="shr-act" id="shr-act"></div><div class="shr-pic" id="shr-pic"><p role="status">Making the picture…</p></div>`;
+  sheetReturn = document.activeElement; sheetShow(); $("#sheet-close").onclick = closeSheet; $("#sheet-close").focus();
+  const box = $("#shr-pic"), act = $("#shr-act");
+  let blob; try { blob = await lgSharePng(D, aw); } catch (e) { if (box.isConnected) box.innerHTML = `<p role="alert">Couldn't make the picture. Close this and try again.</p>`; return; }
+  if (!box.isConnected || sh.hidden) return;   // closed, or another card opened, while it was drawing
+  const file = new File([blob], `${slugify(name) || "league"}-dynasty-report-${localToday()}.png`, { type: "image/png" }), url = URL.createObjectURL(blob), img = new Image();
+  if (lgShareOpen.url) URL.revokeObjectURL(lgShareOpen.url); lgShareOpen.url = url;   // the last picture, freed
+  img.alt = `${name}: ${D.season ? "Dynasty Power Rank" : "Team Dynasty Rank"}. ` + D.teams.map(t => `${t.pr}. ${t.name}${t.w ? `, ${DYN_WIN[t.w][0]}` : ""}`).join("; "); img.src = url; box.replaceChildren(img);
+  let canShare = false; try { canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+  const canCopy = IS_DESK && !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write), b = [];
+  if (canShare) b.push(["share", "Share picture"]); if (canCopy) b.push(["copy", "Copy picture"]); b.push(["save", IS_DESK ? "Download" : "Save picture"]);
+  if (IS_DESK && canShare && canCopy) b.push(b.shift());   // computers: copy, download, then share
+  act.innerHTML = b.map(([k, t], i) => `<button type="button" class="btn${i ? "" : " primary"}" data-k="${k}">${t}</button>`).join("") + `<p class="status" role="status"></p>`;
+  const say = t => { act.querySelector(".status").textContent = t; };
+  act.onclick = async e => { const k = e.target.closest("[data-k]"); if (!k) return; say("");
+    try {
+      if (k.dataset.k === "share") await navigator.share({ files: [file] });
+      else if (k.dataset.k === "copy") { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); say("Copied. Paste it into your league chat."); }
+      else { const a = document.createElement("a"); a.href = url; a.download = file.name; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); say("Saved. Look for it in your downloads."); }
+    } catch (er) { if (er && er.name === "AbortError") return;   // they closed the share sheet
+      say(k.dataset.k === "copy" ? "This browser wouldn't copy it. Use Download instead." : k.dataset.k === "share" ? `Sharing didn't open here. Use ${IS_DESK ? "Download" : "Save picture"} instead.` : "Couldn't save the picture."); } };
 }
 /* A team's Dynasty report (layout 2026-11-13, a mix of the A and B mockups). Desktop: a summary sidebar that stays in view
    (team, window, Power Rank / Dynasty / This season bars, roster age, top-50 players, picks count, best asset, the draft picks), and on
