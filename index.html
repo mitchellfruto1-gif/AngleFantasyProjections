@@ -3319,8 +3319,8 @@ const BETA_LEAGUE = true;   /* My League is open to every member since the publi
 const LINEUP_ON = BETA.includes("lineup");   /* Start / Sit stays hidden while the user decides (2026-12-01): open ?beta=league,lineup to try it */
 const YAHOO_ON = BETA.includes("yahoo");   /* Yahoo connect stays hidden until Yahoo approves the app: open ?beta=league,yahoo to try it */
 const DT_ON = true;   /* Downtown Fantasy Sports: named on the page since 2027-01-01, when Downtown opened "Connect to Angle". false takes every mention off the page again; pasted Downtown links keep working either way */
-// the league platforms, in the order the page names them. lgSites("and") / lgSites("or") = "Fantrax, Sleeper, Downtown and ESPN": use it wherever the page lists them, so no list goes stale
-const LG_SITES = ["Fantrax", "Sleeper", ...(DT_ON ? ["Downtown"] : []), "ESPN", ...(YAHOO_ON ? ["Yahoo"] : [])];
+// the league platforms, in the order the page names them. lgSites("and") / lgSites("or") = "Downtown, Fantrax, Sleeper and ESPN": use it wherever the page lists them, so no list goes stale
+const LG_SITES = [...(DT_ON ? ["Downtown"] : []), "Fantrax", "Sleeper", "ESPN", ...(YAHOO_ON ? ["Yahoo"] : [])];
 const lgSites = w => `${LG_SITES.slice(0, -1).join(", ")} ${w} ${LG_SITES[LG_SITES.length - 1]}`;
 // imported Fantrax leagues (declared early: the first render reads them). lgList = every saved league { id, name, team, avail };
 // lgSaved = the active one (an entry of lgList); LG = the active league's loaded data
@@ -9471,7 +9471,7 @@ function renderLeagueBar(busy) {
   }
   if ((!lgList.length || lgAdding) && openForm) {
     bar.innerHTML = `<form class="lg-form" id="lg-form" autocomplete="off"><label class="lg-t" for="lg-id">${lgList.length ? "Add leagues" : "Import your leagues"}</label>
-      <textarea id="lg-id" rows="2" spellcheck="false" placeholder="League IDs or links (Fantrax, Sleeper${DT_ON ? ", Downtown" : ""}, ESPN), one per line"></textarea>
+      <textarea id="lg-id" rows="2" spellcheck="false" placeholder="League IDs or links (${DT_ON ? "Downtown, " : ""}Fantrax, Sleeper, ESPN), one per line"></textarea>
       <span class="lg-btns"><button type="submit" class="btn small primary">${lgList.length ? "Add" : "Connect"}</button>${lgList.length || !onMyl ? `<button type="button" class="btn small" id="lg-cancel">Cancel</button>` : ""}</span></form>
       <form class="lg-form lg-slu" id="lg-slu" autocomplete="off"><label class="lg-or" for="lg-slu-n">Sleeper? Just your username:</label><input id="lg-slu-n" spellcheck="false" autocapitalize="off" placeholder="Sleeper username"><span class="lg-btns"><button type="submit" class="btn small">Find my leagues</button></span></form>
       ${!YAHOO_ON ? "" : `<form class="lg-form lg-slu" id="lg-yh" autocomplete="off"><label class="lg-or">Yahoo?</label>${!PT_USER ? `<span class="status">Log in with Patreon to connect Yahoo.</span>`
@@ -9479,9 +9479,9 @@ function renderLeagueBar(busy) {
         : yh.c ? `<span class="lg-btns"><button type="submit" class="btn small primary">Find my Yahoo leagues</button><button type="button" class="btn small" id="lg-yh-x">Disconnect Yahoo</button></span>`
         : `<span class="lg-btns"><a class="btn small primary" href="/api/yahoo/login">Connect Yahoo</a></span><span class="status">Read-only: Angle never changes anything in your league.</span>`}<span class="lg-ok" role="status"></span></form>`}
       ${err}<ul class="lg-how" aria-label="How to add each kind of league">
+        ${DT_ON ? `<li><b>Downtown</b><span>Paste the league link. Your commissioner has to turn on Connect to Angle in the league settings.</span></li>` : ""}
         <li><b>Fantrax</b><span>Paste the league link. The league must be public (League → Settings → Misc).</span></li>
         <li><b>Sleeper</b><span>Type your username to bring in all your leagues, or paste a league link.</span></li>
-        ${DT_ON ? `<li><b>Downtown</b><span>Paste the league link. Your commissioner has to turn on Connect to Angle in the league settings.</span></li>` : ""}
         <li><b>ESPN</b><span>Paste the league link. The league must be public (LM Tools → League Settings → Make League Viewable to Public).</span></li>
         ${YAHOO_ON ? `<li><b>Yahoo</b><span>Connect your Yahoo account (read-only) to bring in all your leagues.</span></li>` : ""}
       </ul><p class="lg-help">Up to ${LG_MAX} leagues${SYNC_ON ? ", saved to your Patreon account on every device" : ""}.</p>`;
@@ -9938,7 +9938,7 @@ function renderMyLeague() { drew("lg"); if (lgv.view === "lineup" && !LINEUP_ON)
   $("#view-lg").classList.toggle("lgv-home", lgv.view === "home");
   if (lgv.view === "home") { renderLgHome(out); return; }
   if (!lgv.team && ["players", "risers", "targets", "values", "dynasty", "stream", "finder"].includes(lgv.view)) { ({ players: renderLgPlayers, risers: renderLgRisers, targets: renderLgTargets, values: renderLgValues, dynasty: renderLgDynasty, stream: renderLgStream, finder: renderLgFinder })[lgv.view](out); return; }
-  if (!lgSupported()) { out.innerHTML = `<p class="mu-note">Projected standings and league matchups support head-to-head category leagues (Fantrax, Yahoo, ESPN, Downtown) and Sleeper, ESPN and Downtown points leagues for now (this league is ${esc(LG.type || "a different format")}). Points leagues on Fantrax and Yahoo are next.</p>`; return; }
+  if (!lgSupported()) { out.innerHTML = `<p class="mu-note">Projected standings and league matchups support head-to-head category leagues (Downtown, Fantrax, Yahoo, ESPN) and Downtown, Sleeper and ESPN points leagues for now (this league is ${esc(LG.type || "a different format")}). Points leagues on Fantrax and Yahoo are next.</p>`; return; }
   const mine = lgSaved.team, cap = lgDepthTxt(), src = { proj: "our projections", blend: "the Blend of projections and real games", real: "real season stats" }[muSrc()];
   if (lgv.team && LG.rosters[lgv.team]) { renderLgTeam(out, lgv.team, src); return; }
   if (lgv.view === "machine") { renderLgMachine(out, src); return; }
