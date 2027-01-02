@@ -10298,7 +10298,7 @@ function lgDynRowBody(x, D) {
     x.age != null ? t("Roster age", x.age.toFixed(1), np ? `${np} draft pick${np > 1 ? "s" : ""}` : D.am != null ? `league ${D.am.toFixed(1)}` : "") : "", pay ? t("Salary total", salM(x.pay), pay === 1 ? "highest" : `${dynOrd(pay)} highest`) : ""].join("");
   const cats = S && !D.P && S.cats.length ? `<div><p class="dpr-l">Average per player, per game, and its rank among ${n} teams</p><div class="dpr-c">${S.cats.map(c => `<div class="${c.r <= third ? "hi" : c.r > n - third ? "lo" : ""}"><span>${(LG_COLS.find(o => o[0] === c.k) || [0, c.k])[1]} <small>${fmt(c)}</small></span><b>${dynOrd(c.r)}</b></div>`).join("")}</div></div>` : "";
   const top = x.ps.filter(o => o.r).slice(0, 3);
-  return `<div class="dpr-b"><div class="dpr-s">${tiles}</div>${cats}<div class="dpr-f"><span>${top.map(o => `<button type="button" class="nm" data-n="${esc(o.n)}">${esc(o.n)}</button> #${o.r}`).join(" · ")}</span><button type="button" class="btn small" data-dteam="${esc(x.id)}">Full report →</button></div></div>`;
+  return `<div class="dpr-b"><div class="dpr-s">${tiles}</div>${cats}<div class="dpr-f"><div>${top.length ? `<p class="dpr-l">Top dynasty players</p>` : ""}${top.map(o => `<button type="button" class="nm" data-n="${esc(o.n)}">${esc(o.n)}</button> #${o.r}`).join(" · ")}</div><button type="button" class="btn small" data-dteam="${esc(x.id)}">Full report →</button></div></div>`;
 }
 /* Draft picks in Fantrax dynasty leagues (2026-11-13). A pick's slot comes from its ORIGINAL owner's place in the league's
    current Fantrax standings (last place picks first). Next year's draft uses that order as is; picks a year further out are
